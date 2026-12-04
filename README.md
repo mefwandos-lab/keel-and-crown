@@ -14,7 +14,7 @@ Flutter app for iOS and Android: bottle inventory and personal liquor scoring.
 - **Store requirements**: draft privacy policy in-app, account deletion (bottles, photos, profile and login), "Help Shape Future Batches" opt-in, off by default.
 - **Look**: Muted Amber skin, no mascot. All colors live in `lib/theme.dart` as a `KcSkin`; other skins are one more `KcSkin`.
 
-Phase 2 (not here): cocktails, locations, community ratings, DDD and games, contests, skin switching, barcode scanning, AI label reading.
+Phase 2 (not here): remote Group Tastings, cocktails, locations, community reviews and comments, DDD and games, contests, skin switching, barcode scanning, AI label reading.
 
 ## Scoring (Duane's system)
 
