@@ -492,7 +492,7 @@ class BottleCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontFamily: 'serif',
+                  fontFamily: 'Cinzel',
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
                 ),

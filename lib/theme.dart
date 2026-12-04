@@ -66,7 +66,7 @@ const KcSkin mutedAmber = KcSkin(
 
 const KcSkin activeSkin = mutedAmber;
 
-const _serif = 'serif';
+const _serif = 'Cinzel';
 
 ThemeData buildTheme([KcSkin skin = activeSkin]) {
   final scheme = ColorScheme.fromSeed(
@@ -141,6 +141,17 @@ ThemeData buildTheme([KcSkin skin = activeSkin]) {
           borderRadius: BorderRadius.circular(24),
           side: BorderSide(color: skin.gold),
         ),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? skin.header : null,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? skin.gold : skin.ink,
+        ),
+        side: WidgetStatePropertyAll(BorderSide(color: skin.border)),
       ),
     ),
     chipTheme: ChipThemeData(

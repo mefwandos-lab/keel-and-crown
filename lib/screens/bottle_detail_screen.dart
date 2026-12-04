@@ -107,6 +107,7 @@ class _BottleDetailScreenState extends State<BottleDetailScreen> {
                 b.displayName.toUpperCase(),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 17, height: 1.15),
               ),
               actions: [
                 IconButton(
@@ -237,8 +238,8 @@ class _Hero extends StatelessWidget {
             ),
           ),
           ScoreSeal(
-            text: b.myScore?.totalLabel ?? '—',
-            caption: 'MY SCORE',
+            text: b.headlineScore?.totalLabel ?? '—',
+            caption: b.headlineScore?.tier.label.toUpperCase() ?? 'UNSCORED',
             size: 68,
           ),
         ],

@@ -286,10 +286,7 @@ class Bottle {
           : const {},
       inventoryNumber: integer(m['inventoryNumber']) ?? 0,
       scores: m['scores'] is List
-          ? [
-              for (final e in m['scores'] as List)
-                ?ScoreEntry.fromMap(e),
-            ]
+          ? [for (final e in m['scores'] as List) ?ScoreEntry.fromMap(e)]
           : const [],
       subStyle: '${m['subStyle'] ?? ''}',
       pricePaid: dbl(m['pricePaid']),

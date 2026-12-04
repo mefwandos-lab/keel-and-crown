@@ -84,7 +84,7 @@ class ScoreSeal extends StatelessWidget {
                 text,
                 style: TextStyle(
                   color: skin.gold,
-                  fontFamily: 'serif',
+                  fontFamily: 'Cinzel',
                   fontWeight: FontWeight.w800,
                   fontSize: size * 0.32,
                 ),

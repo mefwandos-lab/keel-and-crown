@@ -66,6 +66,15 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Cinzel (SIL Open Font License, assets/fonts/OFL-Cinzel.txt): headings.
+  fonts:
+    - family: Cinzel
+      fonts:
+        - asset: assets/fonts/Cinzel-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Cinzel-Bold.ttf
+          weight: 700
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

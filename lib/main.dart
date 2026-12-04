@@ -28,7 +28,7 @@ Future<void> main() async {
       bottles: InMemoryBottleRepository(seed: demoBottles()),
       photos: InMemoryPhotoStorage(),
       ageGate: ageGate,
-      community: InMemoryCommunityScores(),
+      community: await _demoCommunity(),
       isDemo: true,
     );
   } else {
@@ -44,4 +44,10 @@ Future<void> main() async {
     );
   }
   runApp(KeelCrownApp(services: services));
+}
+
+Future<CommunityScores> _demoCommunity() async {
+  final c = InMemoryCommunityScores();
+  await seedDemoCommunity(c);
+  return c;
 }

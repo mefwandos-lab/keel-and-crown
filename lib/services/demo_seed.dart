@@ -1,6 +1,7 @@
 import '../models/alcohol_type.dart';
 import '../models/bottle.dart';
 import '../models/scoring.dart';
+import 'community_scores.dart';
 
 ScoreEntry _entry(
   int id,
@@ -92,4 +93,30 @@ List<Bottle> demoBottles() {
       createdAt: now.subtract(const Duration(days: 5)),
     ),
   ];
+}
+
+/// Pretend other members have scored some of the demo bottles, so the
+/// Community Score shows something in a preview.
+Future<void> seedDemoCommunity(CommunityScores community) async {
+  final bottles = {for (final b in demoBottles()) b.id: b};
+  final others = {
+    'member-a': {
+      'demo-1': [4, 13, 17, 4, 13, 13, 13, 4, 3],
+      'demo-2': [3, 11, 15, 3, 11, 11, 11, 6, 3],
+      'demo-3': [4, 12, 16, 4, 12, 11, 12, 5, 3],
+    },
+    'member-b': {
+      'demo-1': [5, 14, 18, 5, 14, 14, 14, 3, 2],
+      'demo-3': [4, 11, 14, 4, 11, 10, 11, 5, 3],
+    },
+  };
+  for (final m in others.entries) {
+    for (final e in m.value.entries) {
+      final b = bottles[e.key]!;
+      await community.publish(
+        m.key,
+        b.copyWith(scores: [_entry(1, m.key, e.value, byOwner: true)]),
+      );
+    }
+  }
 }
