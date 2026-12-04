@@ -17,6 +17,23 @@ service cloud.firestore {
           && request.resource.data.quantity <= 999;
       }
     }
+    // Community Score: one anonymous rating per user per product.
+    match /products/{productKey}/ratings/{uid} {
+      allow read: if request.auth != null;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+             ['total', 'liquid', 'type', 'subStyle', 'brand',
+              'ageStatement', 'updatedAt'])
+        && request.resource.data.total is number
+        && request.resource.data.total >= 0
+        && request.resource.data.total <= 100
+        && request.resource.data.liquid is number
+        && request.resource.data.liquid >= 0
+        && request.resource.data.liquid <= 85;
+    }
+
     // Everything else is closed until a feature needs it.
     match /{document=**} {
       allow read, write: if false;

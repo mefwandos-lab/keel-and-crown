@@ -39,10 +39,6 @@ enum AlcoholType {
   /// Role is always derived from the type, never entered by the user.
   final Role role;
 
-  /// Tequila and Mezcal carry an additive-free flag (Start Here, locked).
-  bool get hasAdditiveFreeFlag =>
-      this == AlcoholType.tequila || this == AlcoholType.mezcal;
-
   static AlcoholType fromName(String? name) => AlcoholType.values.firstWhere(
     (t) => t.name == name,
     orElse: () => AlcoholType.whiskey,
@@ -52,17 +48,15 @@ enum AlcoholType {
 /// Production and style fields per base-spirit category (section 5.4).
 /// Each entry is a field label and, when it is a pick list, its options.
 const Map<AlcoholType, Map<String, List<String>>> productionTerms = {
-  AlcoholType.whiskey: {'Mash bill': []},
+  AlcoholType.whiskey: {
+    'Region': [],
+    'Peated': ['Yes', 'No'],
+    'Cask strength': ['Yes', 'No'],
+    'Cask finish': ['Yes', 'No'],
+    'Cask finish type': [],
+    'Mash bill': [],
+  },
   AlcoholType.gin: {
-    'Style': [
-      'London Dry',
-      'Old Tom',
-      'Plymouth',
-      'Sloe',
-      'Barrel-Aged',
-      'Contemporary / American',
-      'Navy Strength',
-    ],
     'Botanical direction': [
       'Juniper-forward',
       'Citrus-forward',
@@ -70,18 +64,21 @@ const Map<AlcoholType, Map<String, List<String>>> productionTerms = {
       'Herbal-forward',
     ],
     'Botanical bill': [],
+    'G&T': ['Great', 'OK', 'No'],
+    'Martini': ['Great', 'OK', 'No'],
   },
   AlcoholType.vodka: {
     'Base material': ['Grain', 'Potato', 'Corn', 'Wheat', 'Fruit', 'Other'],
     'Texture': ['Crisp / clean', 'Creamy / rounded'],
   },
   AlcoholType.rum: {
-    'Style': ['Light / silver', 'Gold', 'Dark', 'Spiced', 'Agricole'],
+    'Dosing': ['Disclosed', 'Suspected', 'None', 'Unknown'],
   },
   AlcoholType.tequila: {
-    'Category': ['Blanco', 'Reposado', 'Añejo', 'Extra Añejo'],
+    'Additive-free': ['Yes', 'No', 'Unknown'],
   },
   AlcoholType.mezcal: {
+    'Additive-free': ['Yes', 'No', 'Unknown'],
     'Agave type': [],
     'Region': [],
     'Roast / smoke': ['Light', 'Medium', 'Heavy'],

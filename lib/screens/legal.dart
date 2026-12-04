@@ -12,6 +12,7 @@ What we collect
 
 How we use it
 • To run the app: show your collection and scores back to you.
+• Community Score: your own score for a bottle is added, without your name or email, to that bottle's community average. You can turn this off in Profile, which withdraws your scores.
 • If you turn on "Help Shape Future Batches", your ratings and tasting tags may be used, in aggregate, to guide future products. It is off by default and you can turn it off any time.
 • We do not sell your personal information.
 

@@ -4,6 +4,7 @@ import 'package:keel_crown/services/age_gate.dart';
 import 'package:keel_crown/services/app_services.dart';
 import 'package:keel_crown/services/auth_service.dart';
 import 'package:keel_crown/services/bottle_repository.dart';
+import 'package:keel_crown/services/community_scores.dart';
 import 'package:keel_crown/services/photo_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +16,7 @@ Future<AppServices> makeServices() async {
     bottles: InMemoryBottleRepository(),
     photos: InMemoryPhotoStorage(),
     ageGate: AgeGateStore(await SharedPreferences.getInstance()),
+    community: InMemoryCommunityScores(),
     isDemo: true,
   );
 }
@@ -37,8 +39,7 @@ void main() {
     expect(services.ageGate.state, AgeGateState.blocked);
   });
 
-  testWidgets('sign up, add a bottle, score it, delete account',
-      (t) async {
+  testWidgets('sign up, add a bottle, score it, delete account', (t) async {
     t.view.physicalSize = const Size(1200, 2400);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
@@ -60,8 +61,11 @@ void main() {
     await t.tap(find.byKey(const Key('addBottle')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('brand')), 'Four Roses');
-    await t.scrollUntilVisible(find.byKey(const Key('saveBottle')), 400,
-        scrollable: find.byType(Scrollable).first);
+    await t.scrollUntilVisible(
+      find.byKey(const Key('saveBottle')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
     await t.tap(find.byKey(const Key('saveBottle')));
     await t.pumpAndSettle();
     expect(find.text('TOTAL BOTTLES'), findsOneWidget);
@@ -70,8 +74,11 @@ void main() {
     await t.tap(find.byKey(const Key('addBottle')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('brand')), 'four roses');
-    await t.scrollUntilVisible(find.byKey(const Key('saveBottle')), 400,
-        scrollable: find.byType(Scrollable).first);
+    await t.scrollUntilVisible(
+      find.byKey(const Key('saveBottle')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
     await t.tap(find.byKey(const Key('saveBottle')));
     await t.pumpAndSettle();
     expect(find.text('Duplicate bottle found'), findsOneWidget);
@@ -90,18 +97,59 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('scoreIt')));
     await t.pumpAndSettle();
+    await t.scrollUntilVisible(
+      find.byKey(const Key('saveScore')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('saveScore')));
     await t.pumpAndSettle();
     final scored = await services.bottles
         .watch(services.auth.currentUser!.uid)
         .first;
-    expect(scored.single.score, isNotNull);
-    expect(scored.single.score!.systemId, 'placeholder-v1');
+    final mine = scored.single.myScore!;
+    // Fresh entries start at the rubric's "Good" anchors.
+    expect(mine.total, 72);
+    expect(scored.single.scores.single.judge, 'Duane');
+    expect(find.byKey(const Key('communityScore')), findsOneWidget);
+    await t.pumpAndSettle();
+    final community = await services.community.fetch(scored.single.productKey);
+    expect(community!.count, 1);
+    expect(community.average, 72);
+
+    // A guest judge on the same phone creates a group score.
+    await t.tap(find.byKey(const Key('scoreIt')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('addGuest')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('judge')), 'Tristan');
+    await t.scrollUntilVisible(
+      find.byKey(const Key('saveScore')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('saveScore')));
+    await t.pumpAndSettle();
+    // Identical to Duane's: the app flags it.
+    expect(find.text('Identical to another judge'), findsOneWidget);
+    await t.tap(find.text('Save anyway'));
+    await t.pumpAndSettle();
+    final grouped =
+        (await services.bottles.watch(services.auth.currentUser!.uid).first)
+            .single;
+    expect(grouped.groupScore!.judges, 2);
+    // The community still counts this account once.
+    expect((await services.community.fetch(grouped.productKey))!.count, 1);
 
     // Delete account wipes everything.
     await t.pageBack();
     await t.pumpAndSettle();
     final uid = services.auth.currentUser!.uid;
+    final key = grouped.productKey;
     await t.tap(find.text('PROFILE'));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('deleteAccount')));
@@ -111,5 +159,6 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Sign in'), findsOneWidget);
     expect(await services.bottles.watch(uid).first, isEmpty);
+    expect(await services.community.fetch(key), isNull);
   });
 }

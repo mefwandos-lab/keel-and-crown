@@ -8,6 +8,8 @@ import 'services/age_gate.dart';
 import 'services/app_services.dart';
 import 'services/auth_service.dart';
 import 'services/bottle_repository.dart';
+import 'services/community_scores.dart';
+import 'services/demo_seed.dart';
 import 'services/photo_storage.dart';
 
 /// `flutter run --dart-define=KC_DEMO=true` runs fully in memory, no
@@ -23,9 +25,10 @@ Future<void> main() async {
   if (kDemoMode) {
     services = AppServices(
       auth: FakeAuthService(),
-      bottles: InMemoryBottleRepository(),
+      bottles: InMemoryBottleRepository(seed: demoBottles()),
       photos: InMemoryPhotoStorage(),
       ageGate: ageGate,
+      community: InMemoryCommunityScores(),
       isDemo: true,
     );
   } else {
@@ -37,6 +40,7 @@ Future<void> main() async {
       bottles: FirestoreBottleRepository(),
       photos: FirebasePhotoStorage(),
       ageGate: ageGate,
+      community: FirestoreCommunityScores(),
     );
   }
   runApp(KeelCrownApp(services: services));

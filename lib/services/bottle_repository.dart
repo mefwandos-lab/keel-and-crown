@@ -72,11 +72,17 @@ class FirestoreBottleRepository implements BottleRepository {
 
 /// In-memory store for demo mode and tests.
 class InMemoryBottleRepository implements BottleRepository {
+  InMemoryBottleRepository({this.seed = const []});
+
+  /// Bottles every new user starts with (demo mode).
+  final List<Bottle> seed;
+
   final Map<String, Map<String, Bottle>> _data = {};
   final Map<String, Map<String, dynamic>> _profiles = {};
   final _changes = StreamController<String>.broadcast();
 
-  List<Bottle> _list(String uid) => (_data[uid] ?? {}).values.toList();
+  List<Bottle> _list(String uid) =>
+      (_data[uid] ??= {for (final b in seed) b.id: b}).values.toList();
 
   @override
   String newId() => const Uuid().v4();

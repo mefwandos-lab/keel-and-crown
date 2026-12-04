@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/alcohol_type.dart';
 import '../models/bottle.dart';
+import '../models/scoring.dart';
 import '../services/app_services.dart';
 import '../services/auth_service.dart';
 import '../theme.dart';
@@ -10,6 +11,7 @@ import '../widgets/common.dart';
 import 'bottle_detail_screen.dart';
 import 'bottle_form_screen.dart';
 import 'profile_screen.dart';
+import 'rankings_screen.dart';
 
 /// Signed-in shell: Cellar (home), Bottles, Profile. Cocktails, Locations
 /// and DDD join the bar in Phase 2.
@@ -54,18 +56,24 @@ class _InventoryScreenState extends State<InventoryScreen> {
             onAdd: () => _add(bottles),
             loading: loading,
           ),
+          RankingsTab(bottles: bottles, user: widget.user),
           ProfileScreen(user: widget.user),
         ];
         return Scaffold(
           appBar: AppBar(
             title: Text(
-              const ['KEEL & CROWN', 'BOTTLE COLLECTION', 'PROFILE'][_tab],
+              const [
+                'KEEL & CROWN',
+                'BOTTLE COLLECTION',
+                'RANKINGS',
+                'PROFILE',
+              ][_tab],
             ),
           ),
           body: snap.hasError
               ? Center(child: Text('Could not load bottles: ${snap.error}'))
               : pages[_tab],
-          floatingActionButton: _tab == 2
+          floatingActionButton: _tab >= 2
               ? null
               : FloatingActionButton.extended(
                   key: const Key('addBottle'),
@@ -81,6 +89,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
             destinations: const [
               NavigationDestination(icon: Icon(Icons.home), label: 'HOME'),
               NavigationDestination(icon: Icon(Icons.liquor), label: 'BOTTLES'),
+              NavigationDestination(
+                icon: Icon(Icons.workspace_premium),
+                label: 'RANKINGS',
+              ),
               NavigationDestination(icon: Icon(Icons.person), label: 'PROFILE'),
             ],
           ),
@@ -126,9 +138,11 @@ class CellarTab extends StatelessWidget {
         (a, b) =>
             (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
       );
-    final scored = bottles.where((b) => b.score != null).toList()
-      ..sort((a, b) => b.score!.total.compareTo(a.score!.total));
-    final unscored = bottles.where((b) => b.score == null).length;
+    final scored = rank(
+      bottles,
+      (b) => b.headlineScore,
+    ).map((r) => r.item).toList();
+    final unscored = bottles.where((b) => b.scores.isEmpty).length;
 
     Widget stat(String label, String v) => Expanded(
       child: Column(
@@ -210,7 +224,7 @@ class CellarTab extends StatelessWidget {
                 title: Text(b.displayName),
                 subtitle: Text(b.type.label),
                 trailing: ScoreSeal(
-                  text: b.score!.total.toStringAsFixed(0),
+                  text: b.headlineScore!.totalLabel,
                   size: 44,
                 ),
                 onTap: () => openBottle(context, user, b.id),
@@ -304,7 +318,9 @@ List<Bottle> filterBottles(
       );
     case BottleSort.score:
       out.sort(
-        (a, b) => (b.score?.total ?? -1).compareTo(a.score?.total ?? -1),
+        (a, b) => (b.headlineScore?.total ?? -1).compareTo(
+          a.headlineScore?.total ?? -1,
+        ),
       );
     case BottleSort.name:
       out.sort(
@@ -457,12 +473,12 @@ class BottleCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (b.score != null)
+                    if (b.headlineScore != null)
                       Positioned(
                         top: 0,
                         right: 0,
                         child: ScoreSeal(
-                          text: b.score!.total.toStringAsFixed(0),
+                          text: b.headlineScore!.totalLabel,
                           size: 40,
                         ),
                       ),

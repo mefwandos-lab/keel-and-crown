@@ -44,9 +44,11 @@ class Bottle {
     this.body,
     this.flavorTags = const [],
     this.production = const {},
-    this.additiveFree,
     this.inventoryNumber = 0,
-    this.score,
+    this.scores = const [],
+    this.subStyle = '',
+    this.pricePaid,
+    this.whereBought = '',
     this.createdAt,
     this.updatedAt,
   });
@@ -90,14 +92,41 @@ class Bottle {
   /// Production and style terms (mash bill, gin style, tequila category...).
   final Map<String, String> production;
 
-  /// Tequila and Mezcal only.
-  final bool? additiveFree;
-
   /// Auto-assigned per entry, scoped within alcohol type (used by DDD later).
   final int inventoryNumber;
 
-  /// The owner's personal score.
-  final BottleScore? score;
+  /// Every judge's score entries, newest and older. See [scoreSummary].
+  final List<ScoreEntry> scores;
+
+  /// Scoring sub-style (Bourbon, Reposado, London Dry...).
+  final String subStyle;
+  final double? pricePaid;
+  final String whereBought;
+
+  /// The account holder's own latest score; null when they haven't scored.
+  ScoreSummary? get myScore => ScoreSummary.of(scores.where((e) => e.byOwner));
+
+  /// Average of every judge's latest entry on this phone, when more than
+  /// one judge has scored (Duane and Tristan on the channel, a tasting
+  /// night with friends). Null for a solo scorer.
+  ScoreSummary? get groupScore {
+    final s = ScoreSummary.of(scores);
+    return s != null && s.judges > 1 ? s : null;
+  }
+
+  /// What lists and badges show: the group score if there is one, else
+  /// my score, else any guest judge's.
+  ScoreSummary? get headlineScore => groupScore ?? ScoreSummary.of(scores);
+
+  /// Identity shared across users, for the community score: type, brand
+  /// and age statement (volume does not change how a bottle scores).
+  String get productKey => [
+    type.name,
+    _norm(brand),
+    _norm(ageStatement),
+  ].join('_').replaceAll(RegExp(r'[^a-z0-9_]+'), '-');
+
+  int get nextScoreId => scores.fold<int>(0, (m, e) => e.id > m ? e.id : m) + 1;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -141,9 +170,11 @@ class Bottle {
     int? Function()? body,
     List<String>? flavorTags,
     Map<String, String>? production,
-    bool? Function()? additiveFree,
     int? inventoryNumber,
-    BottleScore? Function()? score,
+    List<ScoreEntry>? scores,
+    String? subStyle,
+    double? Function()? pricePaid,
+    String? whereBought,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Bottle(
@@ -173,9 +204,11 @@ class Bottle {
     body: body != null ? body() : this.body,
     flavorTags: flavorTags ?? this.flavorTags,
     production: production ?? this.production,
-    additiveFree: additiveFree != null ? additiveFree() : this.additiveFree,
     inventoryNumber: inventoryNumber ?? this.inventoryNumber,
-    score: score != null ? score() : this.score,
+    scores: scores ?? this.scores,
+    subStyle: subStyle ?? this.subStyle,
+    pricePaid: pricePaid != null ? pricePaid() : this.pricePaid,
+    whereBought: whereBought ?? this.whereBought,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -206,9 +239,14 @@ class Bottle {
     'body': body,
     'flavorTags': flavorTags,
     'production': production,
-    'additiveFree': additiveFree,
     'inventoryNumber': inventoryNumber,
-    'score': score?.toMap(),
+    'scores': [for (final e in scores) e.toMap()],
+    'subStyle': subStyle,
+    'pricePaid': pricePaid,
+    'whereBought': whereBought,
+    'productKey': productKey,
+    'myTotal': myScore?.total,
+    'groupTotal': groupScore?.total,
     'createdAt': createdAt?.toIso8601String(),
     'updatedAt': updatedAt?.toIso8601String(),
   };
@@ -246,9 +284,16 @@ class Bottle {
       production: m['production'] is Map
           ? (m['production'] as Map).map((k, v) => MapEntry('$k', '$v'))
           : const {},
-      additiveFree: m['additiveFree'] as bool?,
       inventoryNumber: integer(m['inventoryNumber']) ?? 0,
-      score: BottleScore.fromMap(m['score']),
+      scores: m['scores'] is List
+          ? [
+              for (final e in m['scores'] as List)
+                ?ScoreEntry.fromMap(e),
+            ]
+          : const [],
+      subStyle: '${m['subStyle'] ?? ''}',
+      pricePaid: dbl(m['pricePaid']),
+      whereBought: '${m['whereBought'] ?? ''}',
       createdAt: date(m['createdAt']),
       updatedAt: date(m['updatedAt']),
     );

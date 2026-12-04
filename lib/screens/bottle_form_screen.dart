@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../models/alcohol_type.dart';
 import '../models/bottle.dart';
+import '../models/scoring.dart';
 import '../services/app_services.dart';
 import '../services/auth_service.dart';
 import '../theme.dart';
@@ -53,6 +54,8 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
   late final _abv = TextEditingController(text: _num(_b.abv));
   late final _price = TextEditingController(text: _num(_b.retailPrice));
   late final _secondary = TextEditingController(text: _num(_b.secondaryPrice));
+  late final _paid = TextEditingController(text: _num(_b.pricePaid));
+  late final _where = TextEditingController(text: _b.whereBought);
   late final _nose = TextEditingController(text: _b.nose);
   late final _palate = TextEditingController(text: _b.palate);
   late final _finish = TextEditingController(text: _b.finish);
@@ -88,6 +91,8 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
       _abv,
       _price,
       _secondary,
+      _paid,
+      _where,
       _nose,
       _palate,
       _finish,
@@ -136,6 +141,8 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
       abv: () => _parse(_abv),
       retailPrice: () => _parse(_price),
       secondaryPrice: () => _parse(_secondary),
+      pricePaid: () => _parse(_paid),
+      whereBought: _where.text.trim(),
       nose: isSpirit ? _nose.text.trim() : '',
       palate: isSpirit ? _palate.text.trim() : '',
       finish: isSpirit ? _finish.text.trim() : '',
@@ -144,7 +151,6 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
       body: () => isSpirit ? null : _b.body,
       flavorTags: isSpirit ? const [] : _b.flavorTags,
       production: production,
-      additiveFree: () => _b.type.hasAdditiveFreeFlag ? _b.additiveFree : null,
       notes: _notes.text.trim(),
       updatedAt: DateTime.now(),
     );
@@ -190,7 +196,7 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
         final choice = await _askDuplicate(dup);
         if (choice == null || !mounted) return;
         if (choice == DuplicateChoice.updateExisting) {
-          await services.bottles.save(
+          await services.saveBottle(
             uid,
             dup.copyWith(quantity: dup.quantity + 1, updatedAt: DateTime.now()),
           );
@@ -225,7 +231,7 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
         );
         if (old != null) await services.photos.delete(old);
       }
-      await services.bottles.save(uid, bottle);
+      await services.saveBottle(uid, bottle, before: widget.bottle);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
@@ -342,7 +348,7 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
                 () => _b = _b.copyWith(
                   type: t,
                   production: const {},
-                  additiveFree: () => null,
+                  subStyle: '',
                 ),
               ),
             ),
@@ -428,16 +434,37 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
                 ),
               ],
             ),
-            if (terms.isNotEmpty || _b.type.hasAdditiveFreeFlag) ...[
+            if (terms.isNotEmpty || subStyles.containsKey(_b.type)) ...[
               SectionTitle('${_b.type.label} details'),
+              if (subStyles[_b.type] case final styles?) ...[
+                DropdownButtonFormField<String>(
+                  key: ValueKey('substyle-${_b.type.name}'),
+                  initialValue: styles.contains(_b.subStyle)
+                      ? _b.subStyle
+                      : null,
+                  decoration: const InputDecoration(
+                    labelText: 'Sub-style',
+                    helperText: 'Bottles are ranked within their sub-style',
+                  ),
+                  items: [
+                    for (final o in styles)
+                      DropdownMenuItem(value: o, child: Text(o)),
+                  ],
+                  onChanged: (v) =>
+                      setState(() => _b = _b.copyWith(subStyle: v ?? '')),
+                ),
+                const SizedBox(height: 12),
+              ],
               for (final e in terms.entries) ...[
                 if (e.value.isEmpty)
                   TextFormField(
+                    key: ValueKey('prod-${_b.type.name}-${e.key}'),
                     controller: _prodCtrl(e.key),
                     decoration: InputDecoration(labelText: e.key),
                   )
                 else
                   DropdownButtonFormField<String>(
+                    key: ValueKey('prod-${_b.type.name}-${e.key}'),
                     initialValue: e.value.contains(_b.production[e.key])
                         ? _b.production[e.key]
                         : null,
@@ -454,15 +481,34 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
                   ),
                 const SizedBox(height: 12),
               ],
-              if (_b.type.hasAdditiveFreeFlag)
-                SwitchListTile(
-                  title: const Text('Additive-free (<1% additives)'),
-                  value: _b.additiveFree ?? false,
-                  onChanged: (v) =>
-                      setState(() => _b = _b.copyWith(additiveFree: () => v)),
-                ),
             ],
             const SectionTitle('In my cellar'),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _paid,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Price paid',
+                      prefixText: '\$',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _where,
+                    decoration: const InputDecoration(
+                      labelText: 'Where bought',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             Row(
               children: [
                 const Text('Quantity'),

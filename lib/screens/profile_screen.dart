@@ -5,6 +5,7 @@ import '../services/app_services.dart';
 import '../services/auth_service.dart';
 import '../theme.dart';
 import 'legal.dart';
+import 'score_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.user});
@@ -16,12 +17,36 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool? _optIn;
+  bool? _share;
+  final _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveName() async {
+    final n = _name.text.trim();
+    if (n.isEmpty) return;
+    await context.read<AppServices>().bottles.updateProfile(widget.user.uid, {
+      'judgeName': n,
+    });
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Judge name saved.')));
+  }
 
   @override
   void initState() {
     super.initState();
     context.read<AppServices>().bottles.profile(widget.user.uid).then((p) {
-      if (mounted) setState(() => _optIn = p['helpShapeBatches'] == true);
+      if (!mounted) return;
+      setState(() {
+        _optIn = p['helpShapeBatches'] == true;
+        _share = p['shareScores'] != false;
+        _name.text = defaultJudgeName(widget.user, p);
+      });
     });
   }
 
@@ -60,6 +85,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
             leading: Icon(Icons.person, color: skin.header),
             title: Text(widget.user.email),
             subtitle: Text(services.isDemo ? 'Demo account' : 'Signed in'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('judgeName'),
+                    controller: _name,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Your judge name',
+                      helperText: 'Shown on your score entries',
+                    ),
+                    onSubmitted: (_) => _saveName(),
+                  ),
+                ),
+                IconButton(onPressed: _saveName, icon: const Icon(Icons.check)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: SwitchListTile(
+            title: const Text('Add my scores to the Community Score'),
+            subtitle: const Text(
+              'Your own score for each bottle counts toward its community '
+              'average. Anonymous: no name or email is shared.',
+            ),
+            value: _share ?? true,
+            onChanged: _share == null
+                ? null
+                : (v) async {
+                    setState(() => _share = v);
+                    await services.setShareScores(widget.user.uid, v);
+                  },
           ),
         ),
         const SizedBox(height: 8),
@@ -134,30 +199,36 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Delete your account?'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('This permanently deletes your account, every bottle, '
-              'photo and score. It cannot be undone.'),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('deletePassword'),
-            controller: _password,
-            obscureText: true,
-            decoration:
-                const InputDecoration(labelText: 'Confirm your password'),
-          ),
-        ]),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            key: const Key('confirmDelete'),
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.pop(context, _password.text),
-            child: const Text('Delete forever'),
-          ),
-        ],
-      );
+    title: const Text('Delete your account?'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'This permanently deletes your account, every bottle, '
+          'photo and score. It cannot be undone.',
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('deletePassword'),
+          controller: _password,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'Confirm your password'),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('confirmDelete'),
+        style: FilledButton.styleFrom(
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+        onPressed: () => Navigator.pop(context, _password.text),
+        child: const Text('Delete forever'),
+      ),
+    ],
+  );
 }
