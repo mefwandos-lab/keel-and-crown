@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // A user's profile and bottles are private to that user.
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      match /bottles/{bottleId} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.brand is string
+          && request.resource.data.brand.size() > 0
+          && request.resource.data.brand.size() <= 200
+          && request.resource.data.quantity is int
+          && request.resource.data.quantity >= 1
+          && request.resource.data.quantity <= 999;
+      }
+    }
+    // Everything else is closed until a feature needs it.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
