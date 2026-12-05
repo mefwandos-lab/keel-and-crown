@@ -111,8 +111,9 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
     try {
       final file = await ImagePicker().pickImage(
         source: source,
-        maxWidth: 1600,
-        imageQuality: 82,
+        maxWidth: 1000,
+        maxHeight: 1000,
+        imageQuality: 75,
       );
       if (file == null) return;
       final bytes = await file.readAsBytes();
