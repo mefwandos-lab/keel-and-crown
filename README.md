@@ -60,24 +60,13 @@ flutter run --dart-define=KC_DEMO=true
 
 Everything is kept in memory; any email and an 8+ character password create an account.
 
-## Firebase setup (one time, needs Duane's Google account)
+## Firebase (done, December 2026)
 
-1. Go to https://console.firebase.google.com, **Add project**, name it `keel-crown`.
-2. Upgrade to **Blaze** (Settings > Usage and billing). Photo storage requires it.
-3. **Set a budget alert right away**: Google Cloud console > Billing > Budgets & alerts > Create budget (for example $25/month with alerts at 50%, 90%, 100%). Blaze has no hard spending cap.
-4. **Authentication** > Get started > enable **Email/Password**.
-5. **Firestore Database** > Create database (production mode, a US region).
-6. **Storage** > Get started (same region).
-7. On a computer with Flutter installed:
-   ```
-   dart pub global activate flutterfire_cli
-   npm install -g firebase-tools
-   firebase login
-   flutterfire configure --project=<your-project-id> --platforms=ios,android
-   firebase deploy --only firestore:rules,storage
-   ```
-   `flutterfire configure` replaces the placeholder `lib/firebase_options.dart` and adds the iOS/Android config files.
-8. `flutter run` on a phone or simulator.
+Project **keel-and-crown-app** on the Blaze plan with a $10/month budget alert. Email/Password sign-in is on, Firestore (`nam5`) and Storage are created, and `firestore.rules` / `storage.rules` from this repo are published. The app settings are in `lib/firebase_options.dart` (also `android/app/google-services.json` and `ios/Runner/GoogleService-Info.plist` for reference). These are public identifiers, not secrets.
+
+If you change the rules files, paste them into the console's Rules tabs (or run `firebase deploy --only firestore:rules,storage`).
+
+Run against Firebase on a phone or simulator: `flutter run`.
 
 ## Develop
 

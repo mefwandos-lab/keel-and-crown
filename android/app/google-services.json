@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "762139409988",
+    "project_id": "keel-and-crown-app",
+    "storage_bucket": "keel-and-crown-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:762139409988:android:c99252f7c2c1cf2cc30611",
+        "android_client_info": {
+          "package_name": "com.keelandcrown.keel_crown"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "762139409988-mhvqtf5ahk9in7mbb8dt262kgh5cqc9t.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBuDZrm4_93VCMPsfFQF6LkHIAbiiVO3xA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "762139409988-mhvqtf5ahk9in7mbb8dt262kgh5cqc9t.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
