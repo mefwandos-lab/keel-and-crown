@@ -70,5 +70,7 @@
 	<string>Keel &amp; Crown uses the camera to photograph your bottles.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Keel &amp; Crown lets you choose bottle photos from your library.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>
