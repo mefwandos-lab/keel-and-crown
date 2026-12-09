@@ -7,6 +7,7 @@ Flutter app for iOS and Android: bottle inventory and personal liquor scoring.
 - **Age gate** (21+), shown once per device; an under-age answer stays blocked.
 - **Email sign-in**: create account (sends a verification email), sign in, password reset, sign out.
 - **Bottle inventory**: add by photo (camera or library) plus details, or fully manual. Fields follow App Project Plan 5.1: brand, age statement, type (Role is derived), volume, ABV (proof is computed), retail and secondary price, quantity, fill status and % left, dates acquired and opened, production terms per category, additive-free flag for tequila and mezcal, tasting notes (Nose / Palate / Finish plus word-bank tags for base spirits; Sweetness / Body / Flavor tags for modifiers), personal notes.
+- **AI label reading**: after a photo of a new bottle, Gemini (Firebase AI Logic, `lib/services/label_reader.dart`) reads the label and fills in brand, type, sub-style, age, ABV, volume and production fields it is sure of. On edits, "Fill in from label" only fills empty fields. Needs Firebase AI Logic switched on (Gemini Developer API) in the console.
 - **Duplicate check**: same brand + age statement + volume offers "Add 1 to existing" or "Add as new" (section 6.2).
 - **Inventory numbers** auto-assigned per alcohol type (ready for DDD later).
 - **Collection**: home dashboard (totals, value, open bottles, recent, top scored), searchable grid with role filters and sorting, bottle detail with Details / Tasting / Score tabs (Addendum 5.1a), edit, duplicate, delete.
@@ -14,7 +15,7 @@ Flutter app for iOS and Android: bottle inventory and personal liquor scoring.
 - **Store requirements**: draft privacy policy in-app, account deletion (bottles, photos, profile and login), "Help Shape Future Batches" opt-in, off by default.
 - **Look**: Muted Amber skin, no mascot. All colors live in `lib/theme.dart` as a `KcSkin`; other skins are one more `KcSkin`.
 
-Phase 2 (not here): remote Group Tastings, cocktails, locations, community reviews and comments, DDD and games, contests, skin switching, barcode scanning, AI label reading.
+Phase 2 (not here): remote Group Tastings, cocktails, locations, community reviews and comments, DDD and games, contests, skin switching, barcode scanning.
 
 ## Scoring (Duane's system)
 

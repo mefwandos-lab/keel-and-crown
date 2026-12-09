@@ -9,6 +9,7 @@ import '../models/bottle.dart';
 import '../models/scoring.dart';
 import '../services/app_services.dart';
 import '../services/auth_service.dart';
+import '../services/label_reader.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/tag_picker.dart';
@@ -45,6 +46,7 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
   late Bottle _b;
   Uint8List? _newPhoto;
   bool _saving = false;
+  bool _reading = false;
 
   late final _brand = TextEditingController(text: _b.brand);
   late final _age = TextEditingController(text: _b.ageStatement);
@@ -118,10 +120,89 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
       if (file == null) return;
       final bytes = await file.readAsBytes();
       setState(() => _newPhoto = bytes);
+      // New bottles: read the label straight away. Edits use the button.
+      if (!_editing) await _readLabel();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Could not get photo: $e')));
+    }
+  }
+
+  /// Sends the photo to the AI and fills in what it read. On a blank new
+  /// bottle everything it found is used; otherwise only empty fields are
+  /// filled, so nothing typed by hand is overwritten.
+  Future<void> _readLabel() async {
+    final photo = _newPhoto;
+    if (photo == null || _reading) return;
+    final services = context.read<AppServices>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _reading = true);
+    try {
+      final guess = await services.labels.read(photo);
+      if (!mounted) return;
+      if (guess == null) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text("Couldn't read the label. Fill it in by hand."),
+          ),
+        );
+        return;
+      }
+      setState(() => _applyGuess(guess));
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Filled in from the label. Give it a quick check.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Label reading isn't available right now. Fill it in by hand.",
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
+  void _applyGuess(LabelGuess g) {
+    final fresh = !_editing && _brand.text.trim().isEmpty;
+    void fill(TextEditingController c, String? v) {
+      if (v != null && (fresh || c.text.trim().isEmpty)) c.text = v;
+    }
+
+    fill(_brand, g.brand);
+    fill(_age, g.ageStatement);
+    fill(_abv, g.abv == null ? null : _num(g.abv));
+    if (g.volumeMl != null && (fresh || _volume.text.trim().isEmpty)) {
+      _volume.text = '${g.volumeMl}';
+    }
+    if (g.type != null && (fresh || g.type == _b.type)) {
+      final typeChanged = g.type != _b.type;
+      if (typeChanged) {
+        for (final c in _prod.values) {
+          c.dispose();
+        }
+        _prod.clear();
+      }
+      final production = typeChanged ? <String, String>{} : {..._b.production};
+      for (final e in g.production.entries) {
+        final current = production[e.key] ?? _prod[e.key]?.text.trim() ?? '';
+        if (!fresh && current.isNotEmpty) continue;
+        production[e.key] = e.value;
+        _prod[e.key]?.text = e.value;
+      }
+      _b = _b.copyWith(
+        type: g.type,
+        production: production,
+        subStyle: g.subStyle != null && (fresh || _b.subStyle.isEmpty)
+            ? g.subStyle
+            : (typeChanged ? '' : _b.subStyle),
+      );
     }
   }
 
@@ -280,6 +361,29 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
     return Column(
       children: [
         Center(child: preview),
+        if (_reading)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  height: 16,
+                  width: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 8),
+                Text('Reading the label...'),
+              ],
+            ),
+          )
+        else if (_newPhoto != null)
+          TextButton.icon(
+            key: const Key('readLabel'),
+            onPressed: _readLabel,
+            icon: const Icon(Icons.auto_awesome),
+            label: const Text('Fill in from label'),
+          ),
         const SizedBox(height: 8),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -336,6 +440,7 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<AlcoholType>(
+              key: ValueKey('type-${_b.type.name}'),
               initialValue: _b.type,
               decoration: InputDecoration(
                 labelText: 'Type',
@@ -439,7 +544,7 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
               SectionTitle('${_b.type.label} details'),
               if (subStyles[_b.type] case final styles?) ...[
                 DropdownButtonFormField<String>(
-                  key: ValueKey('substyle-${_b.type.name}'),
+                  key: ValueKey('substyle-${_b.type.name}-${_b.subStyle}'),
                   initialValue: styles.contains(_b.subStyle)
                       ? _b.subStyle
                       : null,
@@ -465,7 +570,9 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
                   )
                 else
                   DropdownButtonFormField<String>(
-                    key: ValueKey('prod-${_b.type.name}-${e.key}'),
+                    key: ValueKey(
+                      'prod-${_b.type.name}-${e.key}-${_b.production[e.key]}',
+                    ),
                     initialValue: e.value.contains(_b.production[e.key])
                         ? _b.production[e.key]
                         : null,

@@ -33,8 +33,7 @@ class DefaultFirebaseOptions {
     messagingSenderId: '762139409988',
     projectId: 'keel-and-crown-app',
     storageBucket: 'keel-and-crown-app.firebasestorage.app',
-    iosClientId:
-        '762139409988-7u0cecn4i325262n5be9mrl1emg7v95g.apps.googleusercontent.com',
+    iosClientId: '762139409988-7u0cecn4i325262n5be9mrl1emg7v95g.apps.googleusercontent.com',
     iosBundleId: 'com.keelandcrown.keelCrown',
   );
 }

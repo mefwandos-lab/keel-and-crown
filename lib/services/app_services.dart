@@ -1,3 +1,4 @@
+import 'label_reader.dart';
 import 'age_gate.dart';
 import 'auth_service.dart';
 import 'bottle_repository.dart';
@@ -12,6 +13,7 @@ class AppServices {
     required this.photos,
     required this.ageGate,
     required this.community,
+    this.labels = const NoLabelReader(),
     this.isDemo = false,
   });
 
@@ -20,6 +22,9 @@ class AppServices {
   final PhotoStorage photos;
   final AgeGateStore ageGate;
   final CommunityScores community;
+
+  /// Reads bottle info off a label photo.
+  final LabelReader labels;
 
   /// Demo mode keeps everything in memory, for previews before Firebase
   /// is set up.

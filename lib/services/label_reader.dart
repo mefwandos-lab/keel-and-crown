@@ -1,0 +1,215 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:firebase_ai/firebase_ai.dart';
+
+import '../models/alcohol_type.dart';
+import '../models/scoring.dart';
+
+/// What the AI could read off a bottle photo. Every field is optional:
+/// the form only fills in what was found and leaves the rest alone.
+class LabelGuess {
+  const LabelGuess({
+    this.brand,
+    this.type,
+    this.subStyle,
+    this.ageStatement,
+    this.abv,
+    this.volumeMl,
+    this.production = const {},
+  });
+
+  final String? brand;
+  final AlcoholType? type;
+  final String? subStyle;
+  final String? ageStatement;
+  final double? abv;
+  final int? volumeMl;
+
+  /// Values for [productionTerms] fields of [type], e.g. Region.
+  final Map<String, String> production;
+
+  bool get isEmpty =>
+      brand == null &&
+      type == null &&
+      ageStatement == null &&
+      abv == null &&
+      volumeMl == null;
+
+  /// Parses the model's JSON answer, dropping anything that doesn't fit
+  /// the app's own lists (unknown types, sub-styles, pick-list values).
+  factory LabelGuess.fromJson(Map<String, dynamic> j) {
+    String? str(String k) {
+      final v = j[k];
+      if (v is! String) return null;
+      final t = v.trim();
+      return t.isEmpty || t.toLowerCase() == 'unknown' ? null : t;
+    }
+
+    double? numOf(String k) {
+      final v = j[k];
+      if (v is num) return v.toDouble();
+      if (v is String) return double.tryParse(v.replaceAll('%', '').trim());
+      return null;
+    }
+
+    final typeName = str('type');
+    final type = typeName == null
+        ? null
+        : AlcoholType.values.where((t) => t.name == typeName).firstOrNull;
+
+    final sub = str('subStyle');
+    final styles = type == null ? null : subStyles[type];
+    final subStyle = styles?.firstWhere(
+      (s) => s.toLowerCase() == sub?.toLowerCase(),
+      orElse: () => '',
+    );
+
+    var abv = numOf('abv');
+    if (abv == null) {
+      final proof = numOf('proof');
+      if (proof != null) abv = proof / 2;
+    }
+    if (abv != null && (abv <= 0 || abv > 100)) abv = null;
+
+    final vol = numOf('volumeMl')?.round();
+
+    final production = <String, String>{};
+    final terms = type == null ? null : productionTerms[type];
+    final rawProd = j['production'];
+    if (terms != null && rawProd is Map) {
+      for (final e in rawProd.entries) {
+        final key = terms.keys
+            .where((k) => k.toLowerCase() == '${e.key}'.toLowerCase())
+            .firstOrNull;
+        final value = '${e.value}'.trim();
+        if (key == null || value.isEmpty || value.toLowerCase() == 'unknown') {
+          continue;
+        }
+        final options = terms[key]!;
+        if (options.isEmpty) {
+          production[key] = value;
+        } else {
+          final match = options
+              .where((o) => o.toLowerCase() == value.toLowerCase())
+              .firstOrNull;
+          if (match != null) production[key] = match;
+        }
+      }
+    }
+
+    return LabelGuess(
+      brand: str('brand'),
+      type: type,
+      subStyle: (subStyle?.isEmpty ?? true) ? null : subStyle,
+      ageStatement: str('ageStatement'),
+      abv: abv,
+      volumeMl: vol != null && vol > 0 && vol <= 5000 ? vol : null,
+      production: production,
+    );
+  }
+}
+
+/// Reads a bottle's label from a photo.
+abstract class LabelReader {
+  /// Returns null when nothing useful could be read.
+  Future<LabelGuess?> read(Uint8List jpeg);
+}
+
+/// Demo and tests: never reads anything.
+class NoLabelReader implements LabelReader {
+  const NoLabelReader();
+  @override
+  Future<LabelGuess?> read(Uint8List jpeg) async => null;
+}
+
+/// Gemini through Firebase AI Logic (Gemini Developer API backend).
+class GeminiLabelReader implements LabelReader {
+  GeminiLabelReader();
+
+  /// Tried in order. The alias follows Google's current Flash model, the
+  /// second is a fixed fallback in case the alias is not served.
+  static const models = ['gemini-flash-latest', 'gemini-2.5-flash'];
+
+  static String get _prompt {
+    final types = AlcoholType.values.map((t) => '${t.name} (${t.label})');
+    final styles = subStyles.entries
+        .map((e) => '${e.key.name}: ${e.value.join(', ')}')
+        .join('; ');
+    final terms = productionTerms.entries
+        .map(
+          (e) =>
+              '${e.key.name}: ${e.value.entries.map((f) => f.value.isEmpty ? f.key : '${f.key} [${f.value.join('/')}]').join(', ')}',
+        )
+        .join('; ');
+    return '''
+You are reading the label of a liquor bottle in a photo for a bottle-collection app.
+Return JSON only. Use only what you can read on the label or are confident about
+for this exact product. Leave a field out if you are not sure.
+
+Fields:
+- brand: the product name as a collector would write it, brand plus expression,
+  e.g. "Woodford Reserve Double Oaked". No age or size in this field.
+- type: one of ${types.join(', ')}.
+- subStyle: only for these types, one of: $styles.
+- ageStatement: e.g. "12 Year". Omit if there is none.
+- abv: number, % alcohol by volume. If only proof is shown, give proof instead.
+- proof: number, only if abv is not shown.
+- volumeMl: number in ml (75cl = 750, 1L = 1000).
+- production: object of extra fields for the type, keys and allowed values:
+  $terms.
+
+If the photo is not a bottle, return {}.''';
+  }
+
+  @override
+  Future<LabelGuess?> read(Uint8List jpeg) async {
+    Object? lastError;
+    for (final name in models) {
+      try {
+        final model = FirebaseAI.googleAI().generativeModel(
+          model: name,
+          generationConfig: GenerationConfig(
+            responseMimeType: 'application/json',
+            temperature: 0,
+          ),
+        );
+        final res = await model
+            .generateContent([
+              Content.multi([
+                TextPart(_prompt),
+                InlineDataPart('image/jpeg', jpeg),
+              ]),
+            ])
+            .timeout(const Duration(seconds: 30));
+        final text = res.text;
+        if (text == null || text.trim().isEmpty) return null;
+        final decoded = jsonDecode(_stripFence(text));
+        if (decoded is! Map<String, dynamic>) return null;
+        final guess = LabelGuess.fromJson(decoded);
+        return guess.isEmpty ? null : guess;
+      } catch (e) {
+        lastError = e;
+        // A missing model name moves on to the next one; anything else
+        // (no network, AI not switched on) stops here.
+        if (!'$e'.toLowerCase().contains('not found')) break;
+      }
+    }
+    throw LabelReadError(lastError);
+  }
+
+  static String _stripFence(String s) {
+    final t = s.trim();
+    if (!t.startsWith('```')) return t;
+    return t
+        .replaceFirst(RegExp(r'^```[a-zA-Z]*\s*'), '')
+        .replaceFirst(RegExp(r'```\s*$'), '');
+  }
+}
+
+class LabelReadError implements Exception {
+  LabelReadError(this.cause);
+  final Object? cause;
+  @override
+  String toString() => 'Could not read the label ($cause)';
+}

@@ -6,6 +6,7 @@ import 'app.dart';
 import 'firebase_options.dart';
 import 'services/age_gate.dart';
 import 'services/app_services.dart';
+import 'services/label_reader.dart';
 import 'services/auth_service.dart';
 import 'services/bottle_repository.dart';
 import 'services/community_scores.dart';
@@ -41,6 +42,7 @@ Future<void> main() async {
       photos: FirebasePhotoStorage(),
       ageGate: ageGate,
       community: FirestoreCommunityScores(),
+      labels: GeminiLabelReader(),
     );
   }
   runApp(KeelCrownApp(services: services));
