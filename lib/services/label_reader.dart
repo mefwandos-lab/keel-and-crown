@@ -199,7 +199,7 @@ If the photo is not a bottle, return {}.''';
                 InlineDataPart('image/jpeg', jpeg),
               ]),
             ])
-            .timeout(const Duration(seconds: 30));
+            .timeout(const Duration(seconds: 60));
         final text = res.text;
         if (text == null || text.trim().isEmpty) return null;
         final decoded = jsonDecode(_stripFence(text));
