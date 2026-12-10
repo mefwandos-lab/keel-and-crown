@@ -129,9 +129,9 @@ class NoLabelReader implements LabelReader {
 class GeminiLabelReader implements LabelReader {
   GeminiLabelReader();
 
-  /// Tried in order. The alias follows Google's current Flash model, the
-  /// second is a fixed fallback in case the alias is not served.
-  static const models = ['gemini-flash-latest', 'gemini-2.5-flash'];
+  /// Tried in order. Both confirmed served on Agent Platform (global)
+  /// for this project on 2026-12-10. Update when Google retires them.
+  static const models = ['gemini-3.5-flash', 'gemini-3.1-flash-lite'];
 
   static String get _prompt {
     final types = AlcoholType.values.map((t) => '${t.name} (${t.label})');
