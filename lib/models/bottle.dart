@@ -49,6 +49,8 @@ class Bottle {
     this.subStyle = '',
     this.pricePaid,
     this.whereBought = '',
+    this.owned = true,
+    this.whereTasted = '',
     this.createdAt,
     this.updatedAt,
   });
@@ -102,6 +104,15 @@ class Bottle {
   final String subStyle;
   final double? pricePaid;
   final String whereBought;
+
+  /// False for a pour: something tasted and scored (a bar, a friend's
+  /// house, a cruise) but not in the cellar. Pours count in scores and
+  /// rankings but not in cellar totals, value or inventory numbers.
+  final bool owned;
+  bool get isPour => !owned;
+
+  /// Where a pour was tasted.
+  final String whereTasted;
 
   /// The account holder's own latest score; null when they haven't scored.
   ScoreSummary? get myScore => ScoreSummary.of(scores.where((e) => e.byOwner));
@@ -175,6 +186,8 @@ class Bottle {
     String? subStyle,
     double? Function()? pricePaid,
     String? whereBought,
+    bool? owned,
+    String? whereTasted,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Bottle(
@@ -209,6 +222,8 @@ class Bottle {
     subStyle: subStyle ?? this.subStyle,
     pricePaid: pricePaid != null ? pricePaid() : this.pricePaid,
     whereBought: whereBought ?? this.whereBought,
+    owned: owned ?? this.owned,
+    whereTasted: whereTasted ?? this.whereTasted,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -244,6 +259,8 @@ class Bottle {
     'subStyle': subStyle,
     'pricePaid': pricePaid,
     'whereBought': whereBought,
+    'owned': owned,
+    'whereTasted': whereTasted,
     'productKey': productKey,
     'myTotal': myScore?.total,
     'groupTotal': groupScore?.total,
@@ -291,6 +308,8 @@ class Bottle {
       subStyle: '${m['subStyle'] ?? ''}',
       pricePaid: dbl(m['pricePaid']),
       whereBought: '${m['whereBought'] ?? ''}',
+      owned: m['owned'] != false,
+      whereTasted: '${m['whereTasted'] ?? ''}',
       createdAt: date(m['createdAt']),
       updatedAt: date(m['updatedAt']),
     );
@@ -301,7 +320,7 @@ class Bottle {
 int nextInventoryNumber(Iterable<Bottle> existing, AlcoholType type) {
   var highest = 0;
   for (final b in existing) {
-    if (b.type == type && b.inventoryNumber > highest) {
+    if (b.owned && b.type == type && b.inventoryNumber > highest) {
       highest = b.inventoryNumber;
     }
   }

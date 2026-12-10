@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'bottle_detail_screen.dart';
 import 'bottle_form_screen.dart';
+import 'import_scores_screen.dart';
 import 'profile_screen.dart';
 import 'rankings_screen.dart';
 
@@ -36,6 +37,19 @@ class _InventoryScreenState extends State<InventoryScreen> {
     ),
   );
 
+  void _pour(List<Bottle> existing) => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) =>
+          BottleFormScreen(user: widget.user, existing: existing, asPour: true),
+    ),
+  );
+
+  void _import(List<Bottle> existing) => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => ImportScoresScreen(user: widget.user, existing: existing),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<Bottle>>(
@@ -48,12 +62,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
             bottles: bottles,
             user: widget.user,
             onAdd: () => _add(bottles),
+            onPour: () => _pour(bottles),
+            onImport: () => _import(bottles),
             loading: loading,
           ),
           BottlesTab(
             bottles: bottles,
             user: widget.user,
             onAdd: () => _add(bottles),
+            onPour: () => _pour(bottles),
             loading: loading,
           ),
           RankingsTab(bottles: bottles, user: widget.user),
@@ -115,25 +132,37 @@ class CellarTab extends StatelessWidget {
     required this.bottles,
     required this.user,
     required this.onAdd,
+    required this.onPour,
+    required this.onImport,
     this.loading = false,
   });
   final List<Bottle> bottles;
   final AppUser user;
   final VoidCallback onAdd;
+  final VoidCallback onPour;
+  final VoidCallback onImport;
   final bool loading;
 
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
-    if (bottles.isEmpty) return EmptyCellar(onAdd: onAdd);
+    if (bottles.isEmpty) {
+      return EmptyCellar(onAdd: onAdd, onPour: onPour, onImport: onImport);
+    }
     final skin = KcSkin.of(context);
-    final total = bottles.fold<int>(0, (s, b) => s + b.quantity);
-    final value = bottles.fold<double>(
+    final cellar = bottles.where((b) => b.owned).toList();
+    final pours = bottles.where((b) => b.isPour).toList()
+      ..sort(
+        (a, b) =>
+            (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
+      );
+    final total = cellar.fold<int>(0, (s, b) => s + b.quantity);
+    final value = cellar.fold<double>(
       0,
       (s, b) => s + (b.retailPrice ?? 0) * b.quantity,
     );
-    final open = bottles.where((b) => b.fillStatus == FillStatus.opened).length;
-    final recent = [...bottles]
+    final open = cellar.where((b) => b.fillStatus == FillStatus.opened).length;
+    final recent = [...cellar]
       ..sort(
         (a, b) =>
             (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
@@ -142,7 +171,39 @@ class CellarTab extends StatelessWidget {
       bottles,
       (b) => b.headlineScore,
     ).map((r) => r.item).toList();
-    final unscored = bottles.where((b) => b.scores.isEmpty).length;
+    final unscored = cellar.where((b) => b.scores.isEmpty).length;
+
+    Widget strip(List<Bottle> items) => SizedBox(
+      height: 120,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final b in items.take(10))
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: InkWell(
+                onTap: () => openBottle(context, user, b.id),
+                child: SizedBox(
+                  width: 84,
+                  child: Column(
+                    children: [
+                      BottlePhoto(bottle: b, size: 76),
+                      const SizedBox(height: 4),
+                      Text(
+                        b.displayName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
 
     Widget stat(String label, String v) => Expanded(
       child: Column(
@@ -165,6 +226,7 @@ class CellarTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
+        ScoreActions(onPour: onPour, onImport: onImport),
         const SectionTitle('My Cellar'),
         Card(
           child: Padding(
@@ -178,38 +240,14 @@ class CellarTab extends StatelessWidget {
             ),
           ),
         ),
-        const SectionTitle('Recently Added'),
-        SizedBox(
-          height: 120,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              for (final b in recent.take(10))
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: InkWell(
-                    onTap: () => openBottle(context, user, b.id),
-                    child: SizedBox(
-                      width: 84,
-                      child: Column(
-                        children: [
-                          BottlePhoto(bottle: b, size: 76),
-                          const SizedBox(height: 4),
-                          Text(
-                            b.displayName,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 11),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        if (recent.isNotEmpty) ...[
+          const SectionTitle('Recently Added'),
+          strip(recent),
+        ],
+        if (pours.isNotEmpty) ...[
+          SectionTitle('Recent Pours (${pours.length})'),
+          strip(pours),
+        ],
         const SectionTitle('Top Scored'),
         if (scored.isEmpty)
           Text(
@@ -247,9 +285,49 @@ class CellarTab extends StatelessWidget {
   }
 }
 
+/// Score a pour / import scores, at the top of the home page.
+class ScoreActions extends StatelessWidget {
+  const ScoreActions({super.key, required this.onPour, required this.onImport});
+  final VoidCallback onPour;
+  final VoidCallback onImport;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: FilledButton.icon(
+            key: const Key('scorePour'),
+            onPressed: onPour,
+            icon: const Icon(Icons.local_bar),
+            label: const Text('Score a pour'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: OutlinedButton.icon(
+            key: const Key('importScores'),
+            onPressed: onImport,
+            icon: const Icon(Icons.content_paste),
+            label: const Text('Paste scores'),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class EmptyCellar extends StatelessWidget {
-  const EmptyCellar({super.key, required this.onAdd});
+  const EmptyCellar({
+    super.key,
+    required this.onAdd,
+    this.onPour,
+    this.onImport,
+  });
   final VoidCallback onAdd;
+  final VoidCallback? onPour;
+  final VoidCallback? onImport;
 
   @override
   Widget build(BuildContext context) {
@@ -279,6 +357,20 @@ class EmptyCellar extends StatelessWidget {
               icon: const Icon(Icons.add_a_photo),
               label: const Text('Add your first bottle'),
             ),
+            if (onPour != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: onPour,
+                icon: const Icon(Icons.local_bar),
+                label: const Text('Score a pour instead'),
+              ),
+            ],
+            if (onImport != null)
+              TextButton.icon(
+                onPressed: onImport,
+                icon: const Icon(Icons.content_paste),
+                label: const Text('Paste scores from a spreadsheet'),
+              ),
           ],
         ),
       ),
@@ -339,11 +431,13 @@ class BottlesTab extends StatefulWidget {
     required this.bottles,
     required this.user,
     required this.onAdd,
+    required this.onPour,
     this.loading = false,
   });
   final List<Bottle> bottles;
   final AppUser user;
   final VoidCallback onAdd;
+  final VoidCallback onPour;
   final bool loading;
 
   @override
@@ -354,24 +448,42 @@ class _BottlesTabState extends State<BottlesTab> {
   String _query = '';
   Role? _role;
   BottleSort _sort = BottleSort.recent;
+  bool _pours = false;
 
   @override
   Widget build(BuildContext context) {
     if (widget.loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (widget.bottles.isEmpty) return EmptyCellar(onAdd: widget.onAdd);
+    if (widget.bottles.isEmpty) {
+      return EmptyCellar(onAdd: widget.onAdd, onPour: widget.onPour);
+    }
     final skin = KcSkin.of(context);
     final shown = filterBottles(
-      widget.bottles,
+      widget.bottles.where((b) => b.isPour == _pours).toList(),
       query: _query,
       role: _role,
       sort: _sort,
     );
+    final pourCount = widget.bottles.where((b) => b.isPour).length;
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(
+                value: false,
+                label: Text('Cellar (${widget.bottles.length - pourCount})'),
+              ),
+              ButtonSegment(value: true, label: Text('Pours ($pourCount)')),
+            ],
+            selected: {_pours},
+            onSelectionChanged: (v) => setState(() => _pours = v.first),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: TextField(
             decoration: const InputDecoration(
               hintText: 'Search',
@@ -415,7 +527,9 @@ class _BottlesTabState extends State<BottlesTab> {
           child: shown.isEmpty
               ? Center(
                   child: Text(
-                    'No bottles match.',
+                    _pours
+                        ? 'No pours yet. Tap Score a pour on the home page.'
+                        : 'No bottles match.',
                     style: TextStyle(color: skin.inkSoft),
                   ),
                 )
@@ -448,10 +562,12 @@ class BottleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final skin = KcSkin.of(context);
     final b = bottle;
-    final fill = switch (b.fillStatus) {
-      FillStatus.opened => '${b.fillPercent ?? '?'}% full',
-      _ => b.fillStatus.label,
-    };
+    final fill = b.isPour
+        ? (b.whereTasted.isEmpty ? 'Pour' : 'Pour · ${b.whereTasted}')
+        : switch (b.fillStatus) {
+            FillStatus.opened => '${b.fillPercent ?? '?'}% full',
+            _ => b.fillStatus.label,
+          };
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -507,7 +623,12 @@ class BottleCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 11, color: skin.inkSoft),
               ),
-              Text(fill, style: TextStyle(fontSize: 11, color: skin.inkSoft)),
+              Text(
+                fill,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: skin.inkSoft),
+              ),
             ],
           ),
         ),

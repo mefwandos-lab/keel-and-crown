@@ -153,7 +153,9 @@ class _ScoreScreenState extends State<ScoreScreen> {
     setState(() {
       _scores.addAll(parsed!.scores);
       _blind = parsed.blind;
-      final isMe = parsed.judge.toLowerCase() == _me.toLowerCase();
+      final isMe =
+          parsed.judge.isEmpty ||
+          parsed.judge.toLowerCase() == _me.toLowerCase();
       _asOwner = isMe;
       if (!isMe) _judge.text = parsed.judge;
     });

@@ -13,6 +13,7 @@ import '../services/label_reader.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/tag_picker.dart';
+import 'score_screen.dart';
 
 enum DuplicateChoice { updateExisting, addNew }
 
@@ -24,7 +25,15 @@ class BottleFormScreen extends StatefulWidget {
     this.bottle,
     this.existing = const [],
     this.prefill,
+    this.asPour = false,
+    this.toCellar = false,
   });
+
+  /// Start a new pour (tasted, not owned) instead of a cellar bottle.
+  final bool asPour;
+
+  /// Editing a pour to move it into the cellar ("I bought this").
+  final bool toCellar;
 
   /// Starting values for a new bottle (Duplicate action).
   final Bottle? prefill;
@@ -62,6 +71,7 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
   late final _secondary = TextEditingController(text: _num(_b.secondaryPrice));
   late final _paid = TextEditingController(text: _num(_b.pricePaid));
   late final _where = TextEditingController(text: _b.whereBought);
+  late final _tasted = TextEditingController(text: _b.whereTasted);
   late final _nose = TextEditingController(text: _b.nose);
   late final _palate = TextEditingController(text: _b.palate);
   late final _finish = TextEditingController(text: _b.finish);
@@ -83,10 +93,20 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
           id: context.read<AppServices>().bottles.newId(),
           brand: '',
           type: AlcoholType.whiskey,
-          volumeMl: 750,
-          dateAcquired: DateTime.now(),
+          volumeMl: widget.asPour ? null : 750,
+          dateAcquired: widget.asPour ? null : DateTime.now(),
+          owned: !widget.asPour,
         );
+    if (widget.toCellar) {
+      _b = _b.copyWith(
+        owned: true,
+        volumeMl: () => _b.volumeMl ?? 750,
+        dateAcquired: () => DateTime.now(),
+      );
+    }
   }
+
+  bool get _pour => _b.isPour;
 
   @override
   void dispose() {
@@ -99,6 +119,7 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
       _secondary,
       _paid,
       _where,
+      _tasted,
       _nose,
       _palate,
       _finish,
@@ -245,6 +266,7 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
       secondaryPrice: () => _parse(_secondary),
       pricePaid: () => _parse(_paid),
       whereBought: _where.text.trim(),
+      whereTasted: _tasted.text.trim(),
       nose: isSpirit ? _nose.text.trim() : '',
       palate: isSpirit ? _palate.text.trim() : '',
       finish: isSpirit ? _finish.text.trim() : '',
@@ -286,14 +308,59 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
         ),
       );
 
+  Future<bool?> _askScoreExisting(Bottle same) => showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Already in your app'),
+      content: Text(
+        '${same.displayName} is already '
+        '${same.owned ? 'in your cellar' : 'in your pours'}. '
+        'Add this score to it, or keep a separate pour?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Separate pour'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Score that one'),
+        ),
+      ],
+    ),
+  );
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     final services = context.read<AppServices>();
     final uid = widget.user.uid;
     var bottle = _collect();
 
-    if (!_editing) {
-      final dup = findDuplicate(widget.existing, bottle);
+    if (!_editing && _pour) {
+      // Already scored or owned: add the score to that one instead.
+      final same = widget.existing
+          .where((b) => b.productKey == bottle.productKey)
+          .firstOrNull;
+      if (same != null) {
+        final useIt = await _askScoreExisting(same);
+        if (useIt == null || !mounted) return;
+        if (useIt) {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (_) => ScoreScreen(user: widget.user, bottle: same),
+            ),
+          );
+          return;
+        }
+      }
+    }
+
+    if (!_editing && !_pour) {
+      final dup = findDuplicate(widget.existing.where((b) => b.owned), bottle);
       if (dup != null) {
         final choice = await _askDuplicate(dup);
         if (choice == null || !mounted) return;
@@ -312,10 +379,13 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
     try {
       if (!_editing) {
         bottle = bottle.copyWith(
-          inventoryNumber: nextInventoryNumber(widget.existing, bottle.type),
+          inventoryNumber: bottle.owned
+              ? nextInventoryNumber(widget.existing, bottle.type)
+              : 0,
           createdAt: DateTime.now(),
         );
-      } else if (bottle.type != widget.bottle!.type) {
+      } else if (bottle.owned &&
+          (bottle.type != widget.bottle!.type || widget.bottle!.isPour)) {
         // Inventory numbers are scoped within type.
         bottle = bottle.copyWith(
           inventoryNumber: nextInventoryNumber(
@@ -334,7 +404,17 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
         if (old != null) await services.photos.delete(old);
       }
       await services.saveBottle(uid, bottle, before: widget.bottle);
-      if (mounted) Navigator.of(context).pop();
+      if (!mounted) return;
+      if (_pour && !_editing) {
+        // A pour is entered to be scored: go straight to scoring.
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => ScoreScreen(user: widget.user, bottle: bottle),
+          ),
+        );
+      } else {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -431,7 +511,15 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
     final abv = _parse(_abv);
     final terms = productionTerms[_b.type] ?? const {};
     return Scaffold(
-      appBar: AppBar(title: Text(_editing ? 'EDIT BOTTLE' : 'ADD NEW BOTTLE')),
+      appBar: AppBar(
+        title: Text(
+          widget.toCellar
+              ? 'ADD TO CELLAR'
+              : _pour
+              ? (_editing ? 'EDIT POUR' : 'SCORE A POUR')
+              : (_editing ? 'EDIT BOTTLE' : 'ADD NEW BOTTLE'),
+        ),
+      ),
       body: Form(
         key: _form,
         child: ListView(
@@ -479,32 +567,35 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final v in standardVolumesMl)
-                  ChoiceChip(
-                    label: Text(v >= 1000 ? '${v / 1000}L' : '${v}ml'),
-                    selected: _volume.text == '$v',
-                    onSelected: (_) => setState(() => _volume.text = '$v'),
-                  ),
-              ],
-            ),
+            if (!_pour)
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final v in standardVolumesMl)
+                    ChoiceChip(
+                      label: Text(v >= 1000 ? '${v / 1000}L' : '${v}ml'),
+                      selected: _volume.text == '$v',
+                      onSelected: (_) => setState(() => _volume.text = '$v'),
+                    ),
+                ],
+              ),
             const SizedBox(height: 8),
             Row(
               children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _volume,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Volume',
-                      suffixText: 'ml',
+                if (!_pour) ...[
+                  Expanded(
+                    child: TextFormField(
+                      controller: _volume,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Volume',
+                        suffixText: 'ml',
+                      ),
+                      onChanged: (_) => setState(() {}),
                     ),
-                    onChanged: (_) => setState(() {}),
                   ),
-                ),
-                const SizedBox(width: 12),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: TextFormField(
                     controller: _abv,
@@ -622,126 +713,138 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
                 const SizedBox(height: 12),
               ],
             ],
-            const SectionTitle('In my cellar'),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _paid,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Price paid',
-                      prefixText: '\$',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextFormField(
-                    controller: _where,
-                    decoration: const InputDecoration(
-                      labelText: 'Where bought',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const Text('Quantity'),
-                const Spacer(),
-                IconButton.outlined(
-                  onPressed: _b.quantity > 1
-                      ? () => setState(
-                          () => _b = _b.copyWith(quantity: _b.quantity - 1),
-                        )
-                      : null,
-                  icon: const Icon(Icons.remove),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    '${_b.quantity}',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton.outlined(
-                  onPressed: () => setState(
-                    () => _b = _b.copyWith(quantity: _b.quantity + 1),
-                  ),
-                  icon: const Icon(Icons.add),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<FillStatus>(
-              segments: [
-                for (final s in FillStatus.values)
-                  ButtonSegment(value: s, label: Text(s.label)),
-              ],
-              selected: {_b.fillStatus},
-              onSelectionChanged: (s) => setState(() {
-                final status = s.first;
-                _b = _b.copyWith(
-                  fillStatus: status,
-                  fillPercent: () => status == FillStatus.opened
-                      ? (_b.fillPercent ?? 100)
-                      : null,
-                  dateOpened: () => status == FillStatus.unopened
-                      ? null
-                      : (_b.dateOpened ?? DateTime.now()),
-                );
-              }),
-            ),
-            if (_b.fillStatus == FillStatus.opened) ...[
-              const SizedBox(height: 8),
-              Text('About ${_b.fillPercent ?? 100}% left'),
-              Slider(
-                value: (_b.fillPercent ?? 100).toDouble(),
-                min: 5,
-                max: 100,
-                divisions: 19,
-                label: '${_b.fillPercent ?? 100}%',
-                onChanged: (v) => setState(
-                  () => _b = _b.copyWith(fillPercent: () => v.round()),
+            if (_pour) ...[
+              const SectionTitle('Where you had it'),
+              TextFormField(
+                key: const Key('whereTasted'),
+                controller: _tasted,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  hintText: "e.g. Jack's Bar, Mike's house, Caribbean cruise",
                 ),
               ),
-            ],
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pickDate(
-                      _b.dateAcquired,
-                      (d) => setState(
-                        () => _b = _b.copyWith(dateAcquired: () => d),
+            ] else ...[
+              const SectionTitle('In my cellar'),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _paid,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Price paid',
+                        prefixText: '\$',
                       ),
                     ),
-                    icon: const Icon(Icons.event),
-                    label: Text('Acquired ${shortDate(_b.dateAcquired)}'),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _b.fillStatus == FillStatus.unopened
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _where,
+                      decoration: const InputDecoration(
+                        labelText: 'Where bought',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Text('Quantity'),
+                  const Spacer(),
+                  IconButton.outlined(
+                    onPressed: _b.quantity > 1
+                        ? () => setState(
+                            () => _b = _b.copyWith(quantity: _b.quantity - 1),
+                          )
+                        : null,
+                    icon: const Icon(Icons.remove),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      '${_b.quantity}',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton.outlined(
+                    onPressed: () => setState(
+                      () => _b = _b.copyWith(quantity: _b.quantity + 1),
+                    ),
+                    icon: const Icon(Icons.add),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<FillStatus>(
+                segments: [
+                  for (final s in FillStatus.values)
+                    ButtonSegment(value: s, label: Text(s.label)),
+                ],
+                selected: {_b.fillStatus},
+                onSelectionChanged: (s) => setState(() {
+                  final status = s.first;
+                  _b = _b.copyWith(
+                    fillStatus: status,
+                    fillPercent: () => status == FillStatus.opened
+                        ? (_b.fillPercent ?? 100)
+                        : null,
+                    dateOpened: () => status == FillStatus.unopened
                         ? null
-                        : () => _pickDate(
-                            _b.dateOpened,
-                            (d) => setState(
-                              () => _b = _b.copyWith(dateOpened: () => d),
-                            ),
-                          ),
-                    icon: const Icon(Icons.event_available),
-                    label: Text('Opened ${shortDate(_b.dateOpened)}'),
+                        : (_b.dateOpened ?? DateTime.now()),
+                  );
+                }),
+              ),
+              if (_b.fillStatus == FillStatus.opened) ...[
+                const SizedBox(height: 8),
+                Text('About ${_b.fillPercent ?? 100}% left'),
+                Slider(
+                  value: (_b.fillPercent ?? 100).toDouble(),
+                  min: 5,
+                  max: 100,
+                  divisions: 19,
+                  label: '${_b.fillPercent ?? 100}%',
+                  onChanged: (v) => setState(
+                    () => _b = _b.copyWith(fillPercent: () => v.round()),
                   ),
                 ),
               ],
-            ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickDate(
+                        _b.dateAcquired,
+                        (d) => setState(
+                          () => _b = _b.copyWith(dateAcquired: () => d),
+                        ),
+                      ),
+                      icon: const Icon(Icons.event),
+                      label: Text('Acquired ${shortDate(_b.dateAcquired)}'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _b.fillStatus == FillStatus.unopened
+                          ? null
+                          : () => _pickDate(
+                              _b.dateOpened,
+                              (d) => setState(
+                                () => _b = _b.copyWith(dateOpened: () => d),
+                              ),
+                            ),
+                      icon: const Icon(Icons.event_available),
+                      label: Text('Opened ${shortDate(_b.dateOpened)}'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             if (_b.role.usesTastingNotes) ...[
               const SectionTitle('Tasting notes'),
               for (final (label, ctrl) in [
@@ -818,7 +921,13 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
                       width: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(_editing ? 'SAVE CHANGES' : 'ADD TO CELLAR'),
+                  : Text(
+                      _pour && !_editing
+                          ? 'NEXT: SCORE IT'
+                          : widget.toCellar || !_editing
+                          ? 'ADD TO CELLAR'
+                          : 'SAVE CHANGES',
+                    ),
             ),
           ],
         ),

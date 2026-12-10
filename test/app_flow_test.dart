@@ -161,4 +161,91 @@ void main() {
     expect(await services.bottles.watch(uid).first, isEmpty);
     expect(await services.community.fetch(key), isNull);
   });
+
+  testWidgets('score a pour from home, and paste a cruise list', (t) async {
+    t.view.physicalSize = const Size(1200, 2400);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+
+    final services = await makeServices();
+    await t.pumpWidget(KeelCrownApp(services: services));
+    await passAgeGate(t);
+    await t.tap(find.text('New here? Create an account'));
+    await t.pump();
+    await t.enterText(find.byKey(const Key('email')), 'duane@example.com');
+    await t.enterText(find.byKey(const Key('password')), 'correct-horse');
+    await t.tap(find.byKey(const Key('submit')));
+    await t.pumpAndSettle();
+    final uid = services.auth.currentUser!.uid;
+
+    // Score a pour: name, where, then straight to scoring.
+    await t.tap(find.text('Score a pour instead'));
+    await t.pumpAndSettle();
+    expect(find.text('SCORE A POUR'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('brand')), 'Weller 12');
+    await t.scrollUntilVisible(
+      find.byKey(const Key('whereTasted')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.enterText(find.byKey(const Key('whereTasted')), "Mike's house");
+    await t.scrollUntilVisible(
+      find.byKey(const Key('saveBottle')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('saveBottle')));
+    await t.pumpAndSettle();
+    expect(find.text('SCORE IT'), findsOneWidget);
+    await t.scrollUntilVisible(
+      find.byKey(const Key('saveScore')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('saveScore')));
+    await t.pumpAndSettle();
+
+    var all = await services.bottles.watch(uid).first;
+    expect(all.single.isPour, isTrue);
+    expect(all.single.whereTasted, "Mike's house");
+    expect(all.single.myScore!.total, 72);
+
+    // Home: pours don't count as cellar bottles.
+    expect(find.text('TOTAL BOTTLES'), findsOneWidget);
+    expect(find.text('Recent Pours (1)'), findsOneWidget);
+
+    // Paste a list of scores.
+    await t.tap(find.byKey(const Key('importScores')));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const Key('importText')),
+      'Lagavulin 16, 4, 14, 18, 4, 14, 13, 14, 4, 3\n'
+      'Weller 12, Tristan, 4, 14, 18, 4, 14, 13, 14, 4, 3\n',
+    );
+    await t.tap(find.byKey(const Key('importRead')));
+    await t.pumpAndSettle();
+    expect(find.text('SAVE 2 SCORES'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('importWhere')), 'Cruise');
+    await t.tap(find.byKey(const Key('importSave')));
+    await t.pumpAndSettle();
+
+    all = await services.bottles.watch(uid).first;
+    expect(all, hasLength(2));
+    expect(all.every((b) => b.isPour), isTrue);
+    final weller = all.firstWhere((b) => b.brand == 'Weller 12');
+    expect(weller.scores, hasLength(2));
+    expect(
+      all.firstWhere((b) => b.brand == 'Lagavulin 16').whereTasted,
+      'Cruise',
+    );
+
+    // Bottles tab: pours under their own filter.
+    await t.tap(find.text('BOTTLES'));
+    await t.pumpAndSettle();
+    expect(find.text('Pours (2)'), findsOneWidget);
+  });
 }

@@ -534,34 +534,54 @@ List<Ranked<T>> rank<T>(
 /// Parses Duane's one-line entry format:
 /// `New Score, blind/not blind, drink name, judge, Look, Nose, Palate,
 /// Mouthfeel, Finish, Balance, Complexity, Price, Availability`.
-/// The drink name may itself contain commas.
+/// The drink name may itself contain commas. Also accepts a row copied
+/// from a spreadsheet (cells separated by tabs), and leaving out the
+/// "New Score", blind and judge columns: no judge means the account
+/// holder ([ParsedScoreLine.judge] is empty), no blind column means not
+/// blind.
 class ParsedScoreLine {
   const ParsedScoreLine(this.blind, this.bottleName, this.judge, this.scores);
   final bool blind;
   final String bottleName;
+
+  /// Empty when the line named no judge.
   final String judge;
   final Map<Criterion, int> scores;
 }
 
 ParsedScoreLine? parseScoreLine(String line) {
-  final parts = line.split(',').map((p) => p.trim()).toList();
+  final sep = line.contains('\t') ? '\t' : ',';
+  final parts = line.split(sep).map((p) => p.trim()).toList();
+  // Spreadsheet rows often end in empty cells.
+  while (parts.isNotEmpty && parts.last.isEmpty) {
+    parts.removeLast();
+  }
   if (parts.isNotEmpty && parts.first.toLowerCase() == 'new score') {
     parts.removeAt(0);
   }
-  if (parts.length < 3 + Criterion.values.length) return null;
-  final blindText = parts.first.toLowerCase();
-  if (blindText != 'blind' && blindText != 'not blind') return null;
+  if (parts.length < 1 + Criterion.values.length) return null;
   final nums = parts.sublist(parts.length - Criterion.values.length);
   final scores = <Criterion, int>{};
   for (var i = 0; i < nums.length; i++) {
-    final v = int.tryParse(nums[i]);
+    final v = int.tryParse(nums[i]) ?? double.tryParse(nums[i])?.round();
     if (v == null) return null;
     scores[Criterion.values[i]] = v;
   }
-  final middle = parts.sublist(1, parts.length - Criterion.values.length);
-  if (middle.length < 2) return null;
+  var middle = parts.sublist(0, parts.length - Criterion.values.length);
+  var blind = false;
+  final first = middle.isEmpty ? '' : middle.first.toLowerCase();
+  if (first == 'blind' || first == 'not blind') {
+    blind = first == 'blind';
+    middle = middle.sublist(1);
+  }
+  middle = middle.where((m) => m.isNotEmpty).toList();
+  if (middle.isEmpty) return null;
+  // Name only, or name then judge.
+  if (middle.length == 1) {
+    return ParsedScoreLine(blind, middle.first, '', scores);
+  }
   return ParsedScoreLine(
-    blindText == 'blind',
+    blind,
     middle.sublist(0, middle.length - 1).join(', '),
     middle.last,
     scores,

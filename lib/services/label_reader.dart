@@ -138,6 +138,11 @@ class LabelGuess {
 abstract class LabelReader {
   /// Returns null when nothing useful could be read.
   Future<LabelGuess?> read(Uint8List jpeg);
+
+  /// Sorts typed drink names (e.g. from a spreadsheet) into type,
+  /// sub-style, brand and age. One answer per name, in order; null where
+  /// the name wasn't recognized.
+  Future<List<LabelGuess?>> classify(List<String> names);
 }
 
 /// Demo and tests: never reads anything.
@@ -145,6 +150,10 @@ class NoLabelReader implements LabelReader {
   const NoLabelReader();
   @override
   Future<LabelGuess?> read(Uint8List jpeg) async => null;
+  @override
+  Future<List<LabelGuess?>> classify(List<String> names) async => [
+    for (final _ in names) null,
+  ];
 }
 
 /// Gemini through Firebase AI Logic. Tries the Agent Platform (Vertex AI)
@@ -157,11 +166,21 @@ class GeminiLabelReader implements LabelReader {
   /// for this project on 2026-12-10. Update when Google retires them.
   static const models = ['gemini-3.5-flash', 'gemini-3.1-flash-lite'];
 
-  static String get _prompt {
+  static String get _fieldsHelp {
     final types = AlcoholType.values.map((t) => '${t.name} (${t.label})');
     final styles = subStyles.entries
         .map((e) => '${e.key.name}: ${e.value.join(', ')}')
         .join('; ');
+    return '''
+- brand: the product name as a collector would write it, brand plus expression,
+  e.g. "Woodford Reserve Double Oaked". No age or size in this field.
+- type: one of ${types.join(', ')}. Japanese, Irish, Scotch, bourbon and rye
+  are all whiskey.
+- subStyle: only for these types, one of: $styles.
+- ageStatement: e.g. "12 Year". Omit if there is none.''';
+  }
+
+  static String get _prompt {
     final terms = productionTerms.entries
         .map(
           (e) =>
@@ -174,11 +193,7 @@ Return JSON only. Use only what you can read on the label or are confident about
 for this exact product. Leave a field out if you are not sure.
 
 Fields:
-- brand: the product name as a collector would write it, brand plus expression,
-  e.g. "Woodford Reserve Double Oaked". No age or size in this field.
-- type: one of ${types.join(', ')}.
-- subStyle: only for these types, one of: $styles.
-- ageStatement: e.g. "12 Year". Omit if there is none.
+$_fieldsHelp
 - abv: number, % alcohol by volume. If only proof is shown, give proof instead.
 - proof: number, only if abv is not shown.
 - volumeMl: number in ml (75cl = 750, 1L = 1000).
@@ -195,7 +210,47 @@ If the photo is not a bottle, return {}.''';
   }
 
   @override
+  Future<List<LabelGuess?>> classify(List<String> names) async {
+    if (names.isEmpty) return const [];
+    final list = [
+      for (var i = 0; i < names.length; i++) '${i + 1}. ${names[i]}',
+    ].join('\n');
+    final decoded = await _generate([
+      TextPart('''
+These are liquor names someone typed while tasting. For each one, give what
+you are confident about. Return JSON only: {"items": [ ... ]} with exactly one
+object per name, in the same order. Use {} for a name you don't recognize.
+
+Fields:
+$_fieldsHelp
+
+Names:
+$list'''),
+    ]);
+    final items = decoded is Map ? decoded['items'] : null;
+    return [
+      for (var i = 0; i < names.length; i++)
+        if (items is List && i < items.length && items[i] is Map)
+          LabelGuess.fromJson(Map<String, dynamic>.from(items[i] as Map))
+        else
+          null,
+    ];
+  }
+
+  @override
   Future<LabelGuess?> read(Uint8List jpeg) async {
+    final decoded = await _generate([
+      TextPart(_prompt),
+      InlineDataPart('image/jpeg', jpeg),
+    ]);
+    if (decoded is! Map<String, dynamic>) return null;
+    final guess = LabelGuess.fromJson(decoded);
+    return guess.isEmpty ? null : guess;
+  }
+
+  /// Sends one request, trying each backend and model in turn. Returns the
+  /// decoded JSON, or null when the answer wasn't JSON.
+  Future<Object?> _generate(List<Part> parts) async {
     Object? lastError;
     final attempts = [
       for (final name in models) (FirebaseAI.agentPlatform, name),
@@ -211,19 +266,11 @@ If the photo is not a bottle, return {}.''';
           ),
         );
         final res = await model
-            .generateContent([
-              Content.multi([
-                TextPart(_prompt),
-                InlineDataPart('image/jpeg', jpeg),
-              ]),
-            ])
+            .generateContent([Content.multi(parts)])
             .timeout(const Duration(seconds: 60));
         final text = res.text;
         if (text == null || text.trim().isEmpty) return null;
-        final decoded = jsonDecode(_stripFence(text));
-        if (decoded is! Map<String, dynamic>) return null;
-        final guess = LabelGuess.fromJson(decoded);
-        return guess.isEmpty ? null : guess;
+        return jsonDecode(_stripFence(text));
       } catch (e) {
         // Try the next model or backend (API not enabled, no credits,
         // unknown model name...). Bad JSON is not worth retrying.

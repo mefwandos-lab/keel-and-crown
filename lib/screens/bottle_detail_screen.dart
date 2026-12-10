@@ -76,6 +76,17 @@ class _BottleDetailScreenState extends State<BottleDetailScreen> {
     );
   }
 
+  void _toCellar(Bottle b, List<Bottle> all) => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => BottleFormScreen(
+        user: widget.user,
+        bottle: b,
+        existing: all,
+        toCellar: true,
+      ),
+    ),
+  );
+
   void _score(Bottle b, [String? judge]) => Navigator.of(context).push(
     MaterialPageRoute(
       builder: (_) => ScoreScreen(user: widget.user, bottle: b, judge: judge),
@@ -118,12 +129,21 @@ class _BottleDetailScreenState extends State<BottleDetailScreen> {
                 PopupMenuButton<String>(
                   onSelected: (v) => switch (v) {
                     'duplicate' => _edit(b, all, duplicate: true),
+                    'toCellar' => _toCellar(b, all),
                     'delete' => _delete(b, all),
                     _ => null,
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  itemBuilder: (_) => [
+                    if (b.isPour)
+                      const PopupMenuItem(
+                        value: 'toCellar',
+                        child: Text('I bought this: add to cellar'),
+                      ),
+                    const PopupMenuItem(
+                      value: 'duplicate',
+                      child: Text('Duplicate'),
+                    ),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),
               ],
@@ -210,11 +230,16 @@ class _Hero extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  [
-                    if (b.volumeMl != null) '${b.volumeMl}ml',
-                    fill,
-                    'Qty ${b.quantity}',
-                  ].join(' · '),
+                  b.isPour
+                      ? [
+                          'Pour',
+                          if (b.whereTasted.isNotEmpty) b.whereTasted,
+                        ].join(' · ')
+                      : [
+                          if (b.volumeMl != null) '${b.volumeMl}ml',
+                          fill,
+                          'Qty ${b.quantity}',
+                        ].join(' · '),
                 ),
                 if (b.fillStatus == FillStatus.opened &&
                     b.fillPercent != null) ...[
@@ -288,16 +313,24 @@ class _DetailsTab extends StatelessWidget {
               ? '—'
               : '${b.abv}% · ${b.proof!.toStringAsFixed(1)} proof',
         ),
-        _Row('Volume', b.volumeMl == null ? '—' : '${b.volumeMl} ml'),
-        if (b.subStyle.isNotEmpty) _Row('Sub-style', b.subStyle),
-        _Row('Retail price', money(b.retailPrice)),
-        _Row('Price paid', money(b.pricePaid)),
-        if (b.whereBought.isNotEmpty) _Row('Where bought', b.whereBought),
-        _Row('Secondary price', money(b.secondaryPrice)),
-        _Row('Date acquired', shortDate(b.dateAcquired)),
-        _Row('Date opened', shortDate(b.dateOpened)),
-        for (final e in b.production.entries) _Row(e.key, e.value),
-        _Row('Inventory #', '${b.type.label} #${b.inventoryNumber}'),
+        if (b.isPour) ...[
+          _Row('Where you had it', b.whereTasted.isEmpty ? '—' : b.whereTasted),
+          if (b.subStyle.isNotEmpty) _Row('Sub-style', b.subStyle),
+          _Row('Retail price', money(b.retailPrice)),
+          _Row('Secondary price', money(b.secondaryPrice)),
+          for (final e in b.production.entries) _Row(e.key, e.value),
+        ] else ...[
+          _Row('Volume', b.volumeMl == null ? '—' : '${b.volumeMl} ml'),
+          if (b.subStyle.isNotEmpty) _Row('Sub-style', b.subStyle),
+          _Row('Retail price', money(b.retailPrice)),
+          _Row('Price paid', money(b.pricePaid)),
+          if (b.whereBought.isNotEmpty) _Row('Where bought', b.whereBought),
+          _Row('Secondary price', money(b.secondaryPrice)),
+          _Row('Date acquired', shortDate(b.dateAcquired)),
+          _Row('Date opened', shortDate(b.dateOpened)),
+          for (final e in b.production.entries) _Row(e.key, e.value),
+          _Row('Inventory #', '${b.type.label} #${b.inventoryNumber}'),
+        ],
         if (b.notes.isNotEmpty) ...[
           const SectionTitle('Personal notes'),
           Text(b.notes),
