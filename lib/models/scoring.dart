@@ -597,6 +597,7 @@ const Map<AlcoholType, List<String>> subStyles = {
     'Scotch',
     'Irish',
     'Japanese',
+    'Canadian',
     'Other',
   ],
   AlcoholType.tequila: [
