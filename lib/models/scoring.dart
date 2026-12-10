@@ -591,7 +591,14 @@ ParsedScoreLine? parseScoreLine(String line) {
 /// Scoring categories so far, and their sub-styles. Tequila and Mezcal
 /// are separate categories.
 const Map<AlcoholType, List<String>> subStyles = {
-  AlcoholType.whiskey: ['Bourbon', 'Rye', 'Scotch', 'Irish', 'Other'],
+  AlcoholType.whiskey: [
+    'Bourbon',
+    'Rye',
+    'Scotch',
+    'Irish',
+    'Japanese',
+    'Other',
+  ],
   AlcoholType.tequila: [
     'Blanco',
     'Reposado',
