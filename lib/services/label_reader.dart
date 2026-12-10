@@ -16,6 +16,8 @@ class LabelGuess {
     this.ageStatement,
     this.abv,
     this.volumeMl,
+    this.retailPrice,
+    this.secondaryPrice,
     this.production = const {},
   });
 
@@ -25,6 +27,10 @@ class LabelGuess {
   final String? ageStatement;
   final double? abv;
   final int? volumeMl;
+
+  /// AI estimates in USD, not live market data: the form marks them so.
+  final double? retailPrice;
+  final double? secondaryPrice;
 
   /// Values for [productionTerms] fields of [type], e.g. Region.
   final Map<String, String> production;
@@ -85,6 +91,10 @@ class LabelGuess {
     if (abv != null && (abv <= 0 || abv > 100)) abv = null;
 
     final vol = numOf('volumeMl')?.round();
+    double? price(String k) {
+      final v = numOf(k);
+      return v != null && v > 0 && v < 100000 ? v : null;
+    }
 
     final production = <String, String>{};
     final terms = type == null ? null : productionTerms[type];
@@ -117,6 +127,8 @@ class LabelGuess {
       ageStatement: str('ageStatement'),
       abv: abv,
       volumeMl: vol != null && vol > 0 && vol <= 5000 ? vol : null,
+      retailPrice: price('retailPriceUsd'),
+      secondaryPrice: price('secondaryPriceUsd'),
       production: production,
     );
   }
@@ -170,6 +182,12 @@ Fields:
 - abv: number, % alcohol by volume. If only proof is shown, give proof instead.
 - proof: number, only if abv is not shown.
 - volumeMl: number in ml (75cl = 750, 1L = 1000).
+- retailPriceUsd: number, typical US shelf price (MSRP) for this bottle size.
+  Only if you know this product; omit if unsure.
+- secondaryPriceUsd: number, typical current US secondary-market value for
+  this bottle size. Give it for allocated, limited or hard-to-find bottles
+  that trade above retail (e.g. Blanton's, Weller, E.H. Taylor, Stagg, BTAC,
+  Pappy). Omit if it normally sits on shelves at retail, or if unsure.
 - production: object of extra fields for the type, keys and allowed values:
   $terms.
 

@@ -48,6 +48,10 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
   bool _saving = false;
   bool _reading = false;
 
+  /// Price boxes filled by the AI and not yet touched by hand.
+  bool _retailEstimated = false;
+  bool _secondaryEstimated = false;
+
   late final _brand = TextEditingController(text: _b.brand);
   late final _age = TextEditingController(text: _b.ageStatement);
   late final _volume = TextEditingController(
@@ -152,7 +156,10 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
       setState(() => _applyGuess(guess));
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('Filled in from the label. Give it a quick check.'),
+          content: Text(
+            'Filled in from the label. Give it a quick check. '
+            'Prices are AI estimates, not live market prices.',
+          ),
         ),
       );
     } catch (e) {
@@ -183,6 +190,14 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
     fill(_brand, g.brand);
     fill(_age, g.ageStatement);
     fill(_abv, g.abv == null ? null : _num(g.abv));
+    if (g.retailPrice != null && (fresh || _price.text.trim().isEmpty)) {
+      _price.text = _num(g.retailPrice!.roundToDouble());
+      _retailEstimated = true;
+    }
+    if (g.secondaryPrice != null && (fresh || _secondary.text.trim().isEmpty)) {
+      _secondary.text = _num(g.secondaryPrice!.roundToDouble());
+      _secondaryEstimated = true;
+    }
     if (g.volumeMl != null && (fresh || _volume.text.trim().isEmpty)) {
       _volume.text = '${g.volumeMl}';
     }
@@ -524,10 +539,16 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Retail price',
                       prefixText: '\$',
+                      helperText: _retailEstimated ? 'AI estimate' : null,
                     ),
+                    onChanged: (_) {
+                      if (_retailEstimated) {
+                        setState(() => _retailEstimated = false);
+                      }
+                    },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -537,10 +558,16 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Secondary price',
                       prefixText: '\$',
+                      helperText: _secondaryEstimated ? 'AI estimate' : null,
                     ),
+                    onChanged: (_) {
+                      if (_secondaryEstimated) {
+                        setState(() => _secondaryEstimated = false);
+                      }
+                    },
                   ),
                 ),
               ],

@@ -47,6 +47,17 @@ void main() {
     expect(g.subStyle, 'Bourbon');
   });
 
+  test('reads price estimates and drops nonsense', () {
+    final g = LabelGuess.fromJson({
+      'retailPriceUsd': 69.99,
+      'secondaryPriceUsd': '250',
+    });
+    expect(g.retailPrice, 69.99);
+    expect(g.secondaryPrice, 250);
+    final bad = LabelGuess.fromJson({'retailPriceUsd': -5});
+    expect(bad.retailPrice, isNull);
+  });
+
   test('empty answer is empty', () {
     expect(LabelGuess.fromJson({}).isEmpty, isTrue);
   });
