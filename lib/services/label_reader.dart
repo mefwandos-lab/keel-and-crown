@@ -123,7 +123,9 @@ class NoLabelReader implements LabelReader {
   Future<LabelGuess?> read(Uint8List jpeg) async => null;
 }
 
-/// Gemini through Firebase AI Logic (Gemini Developer API backend).
+/// Gemini through Firebase AI Logic. Tries the Agent Platform (Vertex AI)
+/// backend first, which bills on the Firebase Blaze plan, then the Gemini
+/// Developer API backend, which needs prepaid credits in AI Studio.
 class GeminiLabelReader implements LabelReader {
   GeminiLabelReader();
 
@@ -165,9 +167,13 @@ If the photo is not a bottle, return {}.''';
   @override
   Future<LabelGuess?> read(Uint8List jpeg) async {
     Object? lastError;
-    for (final name in models) {
+    final attempts = [
+      for (final name in models) (FirebaseAI.agentPlatform, name),
+      for (final name in models) (FirebaseAI.googleAI, name),
+    ];
+    for (final (backend, name) in attempts) {
       try {
-        final model = FirebaseAI.googleAI().generativeModel(
+        final model = backend().generativeModel(
           model: name,
           generationConfig: GenerationConfig(
             responseMimeType: 'application/json',
@@ -189,10 +195,10 @@ If the photo is not a bottle, return {}.''';
         final guess = LabelGuess.fromJson(decoded);
         return guess.isEmpty ? null : guess;
       } catch (e) {
+        // Try the next model or backend (API not enabled, no credits,
+        // unknown model name...). Bad JSON is not worth retrying.
+        if (e is FormatException) return null;
         lastError = e;
-        // A missing model name moves on to the next one; anything else
-        // (no network, AI not switched on) stops here.
-        if (!'$e'.toLowerCase().contains('not found')) break;
       }
     }
     throw LabelReadError(lastError);
