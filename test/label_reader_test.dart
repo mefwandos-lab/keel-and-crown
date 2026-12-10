@@ -38,6 +38,15 @@ void main() {
     expect(g.isEmpty, isFalse);
   });
 
+  test('matches type label and sub-style inside a longer phrase', () {
+    final g = LabelGuess.fromJson({
+      'type': 'Whiskey',
+      'subStyle': 'Kentucky Straight Bourbon Whiskey',
+    });
+    expect(g.type, AlcoholType.whiskey);
+    expect(g.subStyle, 'Bourbon');
+  });
+
   test('empty answer is empty', () {
     expect(LabelGuess.fromJson({}).isEmpty, isTrue);
   });

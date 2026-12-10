@@ -56,14 +56,26 @@ class LabelGuess {
     final typeName = str('type');
     final type = typeName == null
         ? null
-        : AlcoholType.values.where((t) => t.name == typeName).firstOrNull;
+        : AlcoholType.values
+              .where(
+                (t) =>
+                    t.name.toLowerCase() == typeName.toLowerCase() ||
+                    t.label.toLowerCase() == typeName.toLowerCase(),
+              )
+              .firstOrNull;
 
     final sub = str('subStyle');
     final styles = type == null ? null : subStyles[type];
-    final subStyle = styles?.firstWhere(
-      (s) => s.toLowerCase() == sub?.toLowerCase(),
-      orElse: () => '',
-    );
+    // Exact match first, then a style named inside a longer phrase
+    // ("Kentucky Straight Bourbon Whiskey" -> Bourbon).
+    final subLower = sub?.toLowerCase() ?? '';
+    final subStyle = subLower.isEmpty || styles == null
+        ? null
+        : styles.where((s) => s.toLowerCase() == subLower).firstOrNull ??
+              styles
+                  .where((s) => s != 'Other')
+                  .where((s) => subLower.contains(s.toLowerCase()))
+                  .firstOrNull;
 
     var abv = numOf('abv');
     if (abv == null) {

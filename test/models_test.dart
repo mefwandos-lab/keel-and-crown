@@ -228,8 +228,14 @@ void main() {
       ScoreSummary s(List<int> a, List<int> b) =>
           ScoreSummary.of([entry(1, 'A', a), entry(2, 'B', b)])!;
       final items = {
-        'macallan': s([4, 10, 12, 4, 11, 11, 11, 7, 3], [4, 10, 12, 4, 11, 11, 11, 6, 3]),
-        'deanston': s([2, 12, 13, 4, 12, 11, 11, 5, 3], [2, 12, 13, 4, 12, 11, 11, 4, 3]),
+        'macallan': s(
+          [4, 10, 12, 4, 11, 11, 11, 7, 3],
+          [4, 10, 12, 4, 11, 11, 11, 6, 3],
+        ),
+        'deanston': s(
+          [2, 12, 13, 4, 12, 11, 11, 5, 3],
+          [2, 12, 13, 4, 12, 11, 11, 4, 3],
+        ),
         'top1': s(allAt(90), allAt(90)),
         'top2': s(allAt(90), allAt(90)),
       };
