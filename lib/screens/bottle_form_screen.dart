@@ -157,10 +157,15 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
       );
     } catch (e) {
       if (!mounted) return;
+      // Alpha builds show the reason so problems can be diagnosed from a
+      // screenshot.
+      final reason = '$e';
       messenger.showSnackBar(
-        const SnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 10),
           content: Text(
-            "Label reading isn't available right now. Fill it in by hand.",
+            "Label reading isn't available right now. Fill it in by hand.\n"
+            '${reason.length > 300 ? reason.substring(0, 300) : reason}',
           ),
         ),
       );
