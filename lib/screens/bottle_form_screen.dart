@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../models/alcohol_type.dart';
 import '../models/bottle.dart';
 import '../models/scoring.dart';
+import '../models/scoring_levels.dart';
 import '../services/app_services.dart';
 import '../services/auth_service.dart';
 import '../services/label_reader.dart';
@@ -859,7 +860,7 @@ class _BottleFormScreenState extends State<BottleFormScreen> {
                 ),
                 const SizedBox(height: 8),
                 TagPicker(
-                  bank: tastingWordBank[label]!,
+                  bank: tastingWords(_b.type, _b.subStyle, label),
                   selected: _b.tastingTags,
                   onChanged: (t) =>
                       setState(() => _b = _b.copyWith(tastingTags: t)),

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/bottle.dart';
 import '../models/scoring.dart';
 import '../models/scoring_guidance.dart';
+import '../models/scoring_levels.dart';
 import '../services/app_services.dart';
 import '../services/auth_service.dart';
 import '../theme.dart';
@@ -353,6 +354,12 @@ class _ScoreScreenState extends State<ScoreScreen> {
             _CriterionCard(
               criterion: c,
               value: _scores[c]!,
+              levelNote: levelNote(
+                widget.bottle.type,
+                widget.bottle.subStyle,
+                c,
+                _scores[c]!,
+              ),
               lookFor: guidance?.lookFor[c],
               subStyleNote:
                   guidance?.subStyleNotes[(widget.bottle.subStyle, c)],
@@ -412,11 +419,12 @@ class _ScoreScreenState extends State<ScoreScreen> {
   }
 }
 
-class _CriterionCard extends StatelessWidget {
+class _CriterionCard extends StatefulWidget {
   const _CriterionCard({
     required this.criterion,
     required this.value,
     required this.onChanged,
+    this.levelNote,
     this.lookFor,
     this.subStyleNote,
   });
@@ -424,13 +432,27 @@ class _CriterionCard extends StatelessWidget {
   final Criterion criterion;
   final int value;
   final ValueChanged<int> onChanged;
+
+  /// What this score sounds like for this spirit; changes with [value].
+  final String? levelNote;
   final String? lookFor;
   final String? subStyleNote;
 
   @override
+  State<_CriterionCard> createState() => _CriterionCardState();
+}
+
+class _CriterionCardState extends State<_CriterionCard> {
+  bool _showGuide = false;
+
+  @override
   Widget build(BuildContext context) {
     final skin = KcSkin.of(context);
-    final c = criterion;
+    final c = widget.criterion;
+    final value = widget.value;
+    final onChanged = widget.onChanged;
+    final lookFor = widget.lookFor;
+    final subStyleNote = widget.subStyleNote;
     final anchor = c.anchorFor(value);
     return Card(
       margin: const EdgeInsets.only(top: 10),
@@ -477,19 +499,41 @@ class _CriterionCard extends StatelessWidget {
             ),
             Text(
               '${anchor.label}: ${anchor.meaning}',
+              key: Key('anchor-${c.name}'),
               style: TextStyle(color: skin.seal, fontWeight: FontWeight.w600),
             ),
-            if (lookFor != null) ...[
+            if (widget.levelNote != null) ...[
               const SizedBox(height: 4),
               Text(
-                lookFor!,
-                style: TextStyle(color: skin.inkSoft, fontSize: 12),
+                widget.levelNote!,
+                key: Key('level-${c.name}'),
+                style: TextStyle(color: skin.ink),
               ),
             ],
+            if (lookFor != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () => setState(() => _showGuide = !_showGuide),
+                  child: Text(
+                    _showGuide ? 'Hide what to look for' : 'What to look for',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
+            if (lookFor != null && _showGuide)
+              Text(
+                lookFor,
+                style: TextStyle(color: skin.inkSoft, fontSize: 12),
+              ),
             if (subStyleNote != null) ...[
               const SizedBox(height: 4),
               Text(
-                subStyleNote!,
+                subStyleNote,
                 style: TextStyle(
                   color: skin.inkSoft,
                   fontSize: 12,

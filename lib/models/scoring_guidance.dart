@@ -136,14 +136,6 @@ const Map<AlcoholType, SpiritGuidance> spiritGuidance = {
     commonFlaws:
         'Raw ethanol burn, cloying or candy sweetness, artificial '
         'vanilla, flat neutral, bitter or burnt, medicinal.',
-    subStyleNotes: {
-      ('Blanco', Criterion.balance):
-          'PROPOSED, not yet confirmed by Duane. '
-          'Three pairings, no oak: cooked-agave sweetness against fresh green '
-          'agave; bright (citrus, pepper, herbal) against earthy and mineral; '
-          'flavor against heat. 15 Seamless, 11 Sound, 8 Uneven, 4 Disjoint, '
-          '0 Clashing. Proportion, not intensity.',
-    },
   ),
   AlcoholType.gin: SpiritGuidance(
     lookFor: {
